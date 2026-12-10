@@ -1,10 +1,12 @@
 #!/bin/bash
-# Week 1 Automated Foundation Verification Script
-# Verifies Region, Account Identity, LabRole, S3 Bucket + Encryption + Tags, and DynamoDB Schema + Tags
+# Week 1 Automated Foundation Verification Script (Nguyen Phuoc Tho - 24110343)
+# Verifies Region, Account Identity, LabRole, S3 (Public Access Block, Encryption, Versioning, Tags), and DynamoDB Schema + Tags
 
-set -euo pipefail
+set -Eeuo pipefail
+export AWS_PAGER=""
+trap 'echo "[ERROR] Verification failed at line $LINENO" >&2' ERR
 
-REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
+REGION="${1:-${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
 PROJECT_TAG="MultiTenantSaaS"
 OWNER_TAG="24110343"
 ENV_TAG="Development"
@@ -36,8 +38,8 @@ else
 fi
 
 # Check 2: STS Identity
-ACCOUNT_ID=$(aws sts get-caller-identity --query 'Account' --output text)
-CALLER_ARN=$(aws sts get-caller-identity --query 'Arn' --output text)
+ACCOUNT_ID=$(aws sts get-caller-identity --region "$REGION" --query 'Account' --output text)
+CALLER_ARN=$(aws sts get-caller-identity --region "$REGION" --query 'Arn' --output text)
 if [[ -n "$ACCOUNT_ID" ]]; then
   pass "AWS Identity verified (Account: $ACCOUNT_ID | Caller: $CALLER_ARN)"
 else
@@ -52,7 +54,7 @@ else
   pass "IAM LabRole standard ARN configured (iam:GetRole restricted): $EXPECTED_ROLE_ARN"
 fi
 
-# Check 4: S3 Bucket + Encryption + Tags
+# Check 4: S3 Bucket + Public Access Block + Encryption + Versioning + Tags
 BUCKET_NAME="saas-artifacts-${ACCOUNT_ID}-${REGION}"
 if aws s3api head-bucket --bucket "$BUCKET_NAME" 2>/dev/null; then
   pass "S3 artifact bucket exists: s3://${BUCKET_NAME}"
@@ -60,20 +62,31 @@ else
   fail "S3 artifact bucket missing: s3://${BUCKET_NAME}"
 fi
 
-ENC_ALG=$(aws s3api get-bucket-encryption --bucket "$BUCKET_NAME" --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text 2>/dev/null || echo "NONE")
-if [[ "$ENC_ALG" == "AES256" ]]; then
-  pass "S3 bucket encryption enabled: $ENC_ALG"
+PAB_OK=$(aws s3api get-public-access-block --bucket "$BUCKET_NAME" --region "$REGION" --output json 2>/dev/null | python3 -c "
+import sys, json
+c = json.load(sys.stdin).get('PublicAccessBlockConfiguration', {})
+print('OK' if all(c.get(k) is True for k in ['BlockPublicAcls','IgnorePublicAcls','BlockPublicPolicy','RestrictPublicBuckets']) else 'BAD')
+" || echo "BAD")
+if [[ "$PAB_OK" == "OK" ]]; then
+  pass "S3 Block Public Access enabled (all 4 flags true)"
 else
-  fail "S3 bucket encryption missing (got: $ENC_ALG)"
+  fail "S3 Block Public Access incomplete"
 fi
 
-S3_TAGS_JSON=$(aws s3api get-bucket-tagging --bucket "$BUCKET_NAME" --output json 2>/dev/null || echo '{"TagSet":[]}')
-S3_TAG_CHECK=$(echo "$S3_TAGS_JSON" | python3 -c "
+ENC_ALG=$(aws s3api get-bucket-encryption --bucket "$BUCKET_NAME" --region "$REGION" --query 'ServerSideEncryptionConfiguration.Rules[0].ApplyServerSideEncryptionByDefault.SSEAlgorithm' --output text 2>/dev/null || echo "NONE")
+VER_STATUS=$(aws s3api get-bucket-versioning --bucket "$BUCKET_NAME" --region "$REGION" --query 'Status' --output text 2>/dev/null || echo "NONE")
+if [[ "$ENC_ALG" == "AES256" && "$VER_STATUS" == "Enabled" ]]; then
+  pass "S3 encryption ($ENC_ALG) and versioning ($VER_STATUS) verified"
+else
+  fail "S3 encryption/versioning mismatch (enc=$ENC_ALG, ver=$VER_STATUS)"
+fi
+
+S3_TAG_CHECK=$(aws s3api get-bucket-tagging --bucket "$BUCKET_NAME" --region "$REGION" --output json 2>/dev/null | python3 -c "
 import sys, json
 tags = {t['Key']: t['Value'] for t in json.load(sys.stdin).get('TagSet', [])}
 ok = (tags.get('Project') == '$PROJECT_TAG' and tags.get('Owner') == '$OWNER_TAG' and tags.get('Environment') == '$ENV_TAG')
 print('OK' if ok else f'MISSING:{tags}')
-")
+" || echo "MISSING")
 if [[ "$S3_TAG_CHECK" == "OK" ]]; then
   pass "S3 tags verified (Project=$PROJECT_TAG, Owner=$OWNER_TAG, Environment=$ENV_TAG)"
 else
@@ -103,8 +116,7 @@ fi
 
 # Check 6: DynamoDB Tags
 if [[ -n "$TABLE_ARN" ]]; then
-  DDB_TAGS_JSON=$(aws dynamodb list-tags-of-resource --resource-arn "$TABLE_ARN" --region "$REGION" --output json)
-  DDB_TAG_CHECK=$(echo "$DDB_TAGS_JSON" | python3 -c "
+  DDB_TAG_CHECK=$(aws dynamodb list-tags-of-resource --resource-arn "$TABLE_ARN" --region "$REGION" --output json | python3 -c "
 import sys, json
 tags = {t['Key']: t['Value'] for t in json.load(sys.stdin).get('Tags', [])}
 ok = (tags.get('Project') == '$PROJECT_TAG' and tags.get('Owner') == '$OWNER_TAG' and tags.get('Environment') == '$ENV_TAG')

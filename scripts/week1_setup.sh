@@ -1,12 +1,14 @@
 #!/bin/bash
-# Week 1 Foundation Setup Script (Reviewed & Improved)
+# Week 1 Foundation Setup Script (Reviewed & Improved by Nguyen Phuoc Tho - 24110343)
 # - Enforces AWS Academy Learner Lab constraints (us-east-1/us-west-2, LabRole)
 # - Idempotent (prevents duplicate resource creation errors)
-# - Enables SSE-S3 encryption and applies standard Project/Owner/Environment tags
+# - Configures S3 Block Public Access, SSE-S3 (AES256), Versioning, and standard Tags
 
-set -euo pipefail
+set -Eeuo pipefail
+export AWS_PAGER=""
+trap 'echo "[ERROR] Script failed at line $LINENO" >&2' ERR
 
-REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}"
+REGION="${1:-${AWS_REGION:-${AWS_DEFAULT_REGION:-us-east-1}}}"
 PROJECT_TAG="MultiTenantSaaS"
 OWNER_TAG="24110343"
 ENV_TAG="Development"
@@ -25,7 +27,7 @@ fi
 echo "[OK] Region validated: $REGION"
 
 # 2. Verify AWS caller identity
-CALLER_JSON=$(aws sts get-caller-identity --output json)
+CALLER_JSON=$(aws sts get-caller-identity --region "$REGION" --output json)
 ACCOUNT_ID=$(echo "$CALLER_JSON" | python3 -c "import sys, json; print(json.load(sys.stdin)['Account'])")
 CALLER_ARN=$(echo "$CALLER_JSON" | python3 -c "import sys, json; print(json.load(sys.stdin)['Arn'])")
 echo "[OK] AWS Account ID: $ACCOUNT_ID"
@@ -40,7 +42,7 @@ else
   LAB_ROLE_ARN="$EXPECTED_ROLE_ARN"
 fi
 
-# 4. Create or reuse S3 Artifact Bucket (idempotent) + encryption + tags
+# 4. Create or reuse S3 Artifact Bucket (idempotent) + security hardening + tags
 BUCKET_NAME="saas-artifacts-${ACCOUNT_ID}-${REGION}"
 if aws s3api head-bucket --bucket "$BUCKET_NAME" 2>/dev/null; then
   echo "[SKIP] S3 bucket already exists: s3://${BUCKET_NAME}"
@@ -56,14 +58,31 @@ else
   fi
 fi
 
+aws s3api put-public-access-block \
+  --bucket "$BUCKET_NAME" \
+  --region "$REGION" \
+  --expected-bucket-owner "$ACCOUNT_ID" \
+  --public-access-block-configuration \
+  "BlockPublicAcls=true,IgnorePublicAcls=true,BlockPublicPolicy=true,RestrictPublicBuckets=true"
+
 aws s3api put-bucket-encryption \
   --bucket "$BUCKET_NAME" \
+  --region "$REGION" \
+  --expected-bucket-owner "$ACCOUNT_ID" \
   --server-side-encryption-configuration '{"Rules":[{"ApplyServerSideEncryptionByDefault":{"SSEAlgorithm":"AES256"}}]}'
+
+aws s3api put-bucket-versioning \
+  --bucket "$BUCKET_NAME" \
+  --region "$REGION" \
+  --expected-bucket-owner "$ACCOUNT_ID" \
+  --versioning-configuration Status=Enabled
 
 aws s3api put-bucket-tagging \
   --bucket "$BUCKET_NAME" \
+  --region "$REGION" \
+  --expected-bucket-owner "$ACCOUNT_ID" \
   --tagging "TagSet=[{Key=Project,Value=${PROJECT_TAG}},{Key=Owner,Value=${OWNER_TAG}},{Key=Environment,Value=${ENV_TAG}}]"
-echo "[OK] S3 encryption (AES256) and tags applied on s3://${BUCKET_NAME}"
+echo "[OK] S3 Block Public Access, AES256, Versioning, and 3 Tags applied on s3://${BUCKET_NAME}"
 
 # 5. Create or reuse DynamoDB Single-Table Pool (idempotent) + tags
 if aws dynamodb describe-table --table-name "$TABLE_NAME" --region "$REGION" >/dev/null 2>&1; then
