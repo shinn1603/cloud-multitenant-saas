@@ -53,20 +53,10 @@ chmod +x scripts/week1_setup.sh scripts/week1_verify.sh
 ```
 
 ### Dọn dẹp tài nguyên sau buổi thực hành (Cleanup)
-*(Trong giai đoạn thử nghiệm hoặc sau khi nghiệm thu, chạy các lệnh sau để xóa sạch tài nguyên tránh phát sinh chi phí)*:
+*(Xóa sạch toàn bộ phiên bản object + delete markers trong S3 bucket đã bật Versioning, xóa S3 Bucket và bảng DynamoDB để tránh phát sinh chi phí)*:
 ```bash
-ACCOUNT_ID=$(aws sts get-caller-identity --query Account --output text)
-BUCKET_NAME="saas-artifacts-${ACCOUNT_ID}-us-east-1"
-
-# 1. Xóa toàn bộ phiên bản object (do bucket đã bật Versioning) và xóa S3 Bucket
-aws s3api list-object-versions --bucket "$BUCKET_NAME" --output json \
-  --query '{Objects: Versions[].{Key:Key,VersionId:VersionId}}' > /tmp/versions.json || true
-aws s3 rm "s3://${BUCKET_NAME}" --recursive || true
-aws s3api delete-bucket --bucket "$BUCKET_NAME" --region us-east-1
-
-# 2. Xóa bảng DynamoDB MultiTenantSaaSData
-aws dynamodb delete-table --table-name MultiTenantSaaSData --region us-east-1
-aws dynamodb wait table-not-exists --table-name MultiTenantSaaSData --region us-east-1
+chmod +x scripts/week1_cleanup.sh
+./scripts/week1_cleanup.sh us-east-1
 ```
 
 ---
@@ -81,7 +71,8 @@ cloud-multitenant-saas/
 │   └── BaoCaoTuan1.docx         # Báo cáo tiến độ & Worklog Tuần 1
 ├── scripts/
 │   ├── week1_setup.sh           # Script khởi tạo hạ tầng nền tảng (S3, DynamoDB, Tags)
-│   └── week1_verify.sh          # Script kiểm tra tự động cấu hình hạ tầng Tuần 1
+│   ├── week1_verify.sh          # Script kiểm tra tự động cấu hình hạ tầng Tuần 1
+│   └── week1_cleanup.sh         # Script dọn dẹp sạch S3 (gồm Versions/DeleteMarkers) và DynamoDB
 ├── .gitattributes
 ├── .gitignore
 └── README.md
