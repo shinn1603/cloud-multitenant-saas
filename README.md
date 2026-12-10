@@ -2,7 +2,7 @@
 
 - **Học phần:** Điện toán đám mây (Cloud Computing) — Đợt 2, HK1 2026–2027 (HCMUTE)
 - **Giảng viên hướng dẫn (GVHD):** TS. Huỳnh Xuân Phụng
-- **Sinh viên thực hiện:** MSSV `24110343` (Nhóm 1 thành viên)
+- **Sinh viên thực hiện:** Nguyễn Phước Thọ — MSSV: `24110343` (Nhóm 1 thành viên)
 - **GitHub Repository:** `https://github.com/shinn1603/cloud-multitenant-saas`
 - **Môi trường triển khai:** AWS Academy Learner Lab (`us-east-1`, IAM `LabRole`)
 
