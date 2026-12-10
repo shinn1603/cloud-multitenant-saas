@@ -3,6 +3,8 @@ __pycache__/
 *.pyc
 .env
 *.zip
+*.pem
+*.ppk
 deploy-output.json
 cost-report-*.csv
 cost-report-*.md
