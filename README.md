@@ -67,8 +67,9 @@ cloud-multitenant-saas/
 ├── docs/
 │   ├── architecture.md          # Nghiên cứu dịch vụ, thiết kế DynamoDB, JWT, bảo mật & Cost Model
 │   ├── architecture-diagram.png # Sơ đồ kiến trúc (phân biệt phần đã làm Tuần 1 và kế hoạch Tuần 2–3)
-│   ├── evidence/week1/          # Ảnh chụp minh chứng triển khai & kiểm thử trên AWS
-│   └── BaoCaoTuan1.docx         # Báo cáo tiến độ & Worklog Tuần 1
+│   └── worklog-week1.md         # Nhật ký công việc & khai báo AI Tuần 1 (Markdown)
+├── evidence/
+│   └── week1/                   # Ảnh chụp minh chứng triển khai & kiểm thử trên AWS Console/CloudShell
 ├── scripts/
 │   ├── week1_setup.sh           # Script khởi tạo hạ tầng nền tảng (S3, DynamoDB, Tags)
 │   ├── week1_verify.sh          # Script kiểm tra tự động cấu hình hạ tầng Tuần 1
