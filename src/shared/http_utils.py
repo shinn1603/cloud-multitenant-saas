@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import base64
 import json
 from decimal import Decimal
 from typing import Any
@@ -46,6 +47,11 @@ def parse_json_body(event: dict[str, Any]) -> dict[str, Any]:
         return {}
     if isinstance(raw_body, dict):
         return raw_body
+    if event.get("isBase64Encoded") and isinstance(raw_body, str):
+        try:
+            raw_body = base64.b64decode(raw_body).decode("utf-8")
+        except Exception:
+            return {}
     try:
         parsed = json.loads(raw_body)
         return parsed if isinstance(parsed, dict) else {}
@@ -58,8 +64,9 @@ def extract_consumed_capacity(ddb_response: dict[str, Any], operation: str) -> t
     cap = ddb_response.get("ConsumedCapacity")
     if not cap:
         return 0.0, 0.0
-    units = float(cap.get("CapacityUnits", 0.0))
-    if operation in ("read", "get", "query"):
+    entries = cap if isinstance(cap, list) else [cap]
+    units = sum(float(entry.get("CapacityUnits", 0.0)) for entry in entries if isinstance(entry, dict))
+    if operation.lower() in ("read", "get", "query", "scan"):
         return units, 0.0
     return 0.0, units
 
