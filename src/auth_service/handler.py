@@ -45,11 +45,11 @@ def _handle_health() -> dict[str, Any]:
 
 def _handle_login(event: dict[str, Any]) -> dict[str, Any]:
     body = parse_json_body(event)
-    tenant_id = str(body.get("tenant_id", "")).strip()
-    username = str(body.get("username", "")).strip()
-    password = str(body.get("password", ""))
+    tenant_id = str(body.get("tenant_id", "")).strip().lower()
+    username = str(body.get("username", "")).strip().lower()
+    password = body.get("password")
 
-    if not tenant_id or not username or not password:
+    if not tenant_id or not username or not isinstance(password, str) or not password:
         return json_response(400, {"error": "tenant_id, username, and password are required"})
 
     table = _get_table()
@@ -60,11 +60,9 @@ def _handle_login(event: dict[str, Any]) -> dict[str, Any]:
 
     user_resp = table.get_item(Key={"PK": f"TENANT#{tenant_id}", "SK": f"USER#{username}"})
     user = user_resp.get("Item")
-    if not user:
-        return json_response(401, {"error": "User not found"})
-
-    if not verify_password(password, str(user.get("password_hash", "")), str(user.get("salt", ""))):
-        return json_response(401, {"error": "Wrong password"})
+    # Return the same generic 401 message for missing user or wrong password to prevent enumeration.
+    if not user or not verify_password(password, str(user.get("password_hash", "")), str(user.get("salt", ""))):
+        return json_response(401, {"error": "Invalid credentials"})
 
     secret = get_jwt_secret()
     claims = {

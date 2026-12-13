@@ -7,8 +7,10 @@ import sys
 import time
 import uuid
 from datetime import datetime, timezone
+from decimal import Decimal
 from pathlib import Path
 from typing import Any
+from urllib.parse import unquote
 
 import boto3
 from boto3.dynamodb.conditions import Key
@@ -45,6 +47,9 @@ def _today_key() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%d")
 
 
+ALLOWED_STATUSES = {"OPEN", "IN_PROGRESS", "DONE"}
+
+
 def _record_daily_usage(
     table: Any,
     tenant_id: str,
@@ -52,16 +57,17 @@ def _record_daily_usage(
     wcu: float,
     duration_ms: float,
 ) -> None:
+    # DynamoDB rejects native Python floats; convert metering metrics to Decimal.
     table.update_item(
         Key={"PK": f"TENANT#{tenant_id}", "SK": f"USAGE#{_today_key()}"},
         UpdateExpression=(
             "ADD request_count :one, rcu_total :rcu, wcu_total :wcu, duration_ms_total :dur"
         ),
         ExpressionAttributeValues={
-            ":one": 1,
-            ":rcu": rcu,
-            ":wcu": wcu,
-            ":dur": round(duration_ms, 2),
+            ":one": Decimal("1"),
+            ":rcu": Decimal(str(round(rcu, 4))),
+            ":wcu": Decimal(str(round(wcu, 4))),
+            ":dur": Decimal(str(round(duration_ms, 2))),
         },
     )
 
@@ -87,9 +93,14 @@ def _create_item(
     if not title:
         return json_response(400, {"error": "title is required"}), 0.0, 0.0
 
+    status = str(body.get("status", "OPEN")).upper()
+    if status not in ALLOWED_STATUSES:
+        return json_response(400, {"error": f"status must be one of {sorted(ALLOWED_STATUSES)}"}), 0.0, 0.0
+
     count_resp = table.query(
         KeyConditionExpression=Key("PK").eq(f"TENANT#{tenant_id}") & Key("SK").begins_with("ITEM#"),
         Select="COUNT",
+        ConsistentRead=True,
         ReturnConsumedCapacity="TOTAL",
     )
     rcu, _ = extract_consumed_capacity(count_resp, "query")
@@ -116,7 +127,7 @@ def _create_item(
         "item_id": item_id,
         "title": title,
         "content": str(body.get("content", "")),
-        "status": str(body.get("status", "OPEN")),
+        "status": status,
         "created_by": username,
         "created_at": now,
         "updated_at": now,
@@ -167,9 +178,16 @@ def _update_item(
         names["#content"] = "content"
         values[":content"] = str(content)
     if status is not None:
+        normalized_status = str(status).upper()
+        if normalized_status not in ALLOWED_STATUSES:
+            return (
+                json_response(400, {"error": f"status must be one of {sorted(ALLOWED_STATUSES)}"}),
+                0.0,
+                0.0,
+            )
         expr_parts.append("#status = :status")
         names["#status"] = "status"
-        values[":status"] = str(status)
+        values[":status"] = normalized_status
 
     try:
         resp = table.update_item(
@@ -278,9 +296,32 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
         )
         return json_response(403, {"error": "API key does not belong to authorized tenant"})
 
+    body = parse_json_body(event)
+    query_params = event.get("queryStringParameters") or {}
+    spoof_candidates = [
+        str(val).strip().lower()
+        for val in (query_params.get("tenant_id"), body.get("tenant_id"))
+        if val is not None and str(val).strip()
+    ]
+    if any(candidate != tenant_id for candidate in spoof_candidates):
+        duration_ms = (time.perf_counter() - started) * 1000
+        emit_usage_log(
+            tenant_id=tenant_id,
+            plan=plan,
+            method=method,
+            path=path,
+            status_code=403,
+            duration_ms=duration_ms,
+            memory_mb=memory_mb,
+            dynamodb_rcu=0.0,
+            dynamodb_wcu=0.0,
+            security_event="CROSS_TENANT_SPOOF_ATTEMPT",
+        )
+        return json_response(403, {"error": "Cross-tenant access denied: tenant_id mismatch"})
+
     table = _get_table()
     path_params = event.get("pathParameters") or {}
-    item_id = str(path_params.get("itemId", "")).strip()
+    item_id = unquote(str(path_params.get("itemId", ""))).strip()
 
     rcu = 0.0
     wcu = 0.0
@@ -289,13 +330,13 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     elif item_id and method == "GET":
         resp, rcu, wcu = _get_item(table, tenant_id, item_id)
     elif item_id and method == "PUT":
-        resp, rcu, wcu = _update_item(table, tenant_id, item_id, parse_json_body(event))
+        resp, rcu, wcu = _update_item(table, tenant_id, item_id, body)
     elif item_id and method == "DELETE":
         resp, rcu, wcu = _delete_item(table, tenant_id, item_id)
     elif not item_id and method == "GET":
         resp, rcu, wcu = _list_items(table, tenant_id)
     elif not item_id and method == "POST":
-        resp, rcu, wcu = _create_item(table, tenant_id, username, max_items, parse_json_body(event))
+        resp, rcu, wcu = _create_item(table, tenant_id, username, max_items, body)
     else:
         resp = json_response(404, {"error": "Route not found"})
 

@@ -28,6 +28,25 @@ def _get_table():
     return _table
 
 
+def _stage_wildcard_arn(method_arn: str) -> str:
+    """Allow all routes in the same API stage so Authorizer caching works across endpoints."""
+    parts = method_arn.split(":")
+    if len(parts) < 6:
+        return method_arn
+    api_gw_parts = parts[5].split("/")
+    if len(api_gw_parts) < 2:
+        return method_arn
+    stage_prefix = f"{api_gw_parts[0]}/{api_gw_parts[1]}/*/*"
+    return ":".join([*parts[:5], stage_prefix])
+
+
+def _extract_bearer_token(raw_token: str) -> str:
+    parts = raw_token.strip().split(None, 1)
+    if len(parts) == 2 and parts[0].lower() == "bearer":
+        return parts[1].strip()
+    return raw_token.strip()
+
+
 def _build_policy(
     principal_id: str,
     effect: str,
@@ -60,22 +79,25 @@ def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
     if not raw_token:
         raise Exception("Unauthorized")
 
-    token = raw_token[7:].strip() if raw_token.startswith("Bearer ") else raw_token
+    token = _extract_bearer_token(raw_token)
+    if not token:
+        raise Exception("Unauthorized")
 
     try:
         claims = decode_jwt(token, get_jwt_secret())
     except JwtError as exc:
         raise Exception("Unauthorized") from exc
 
-    tenant_id = str(claims.get("tenant_id", "")).strip()
-    username = str(claims.get("sub", "")).strip()
+    tenant_id = str(claims.get("tenant_id", "")).strip().lower()
+    username = str(claims.get("sub", "")).strip().lower()
     if not tenant_id or not username:
         raise Exception("Unauthorized")
 
+    resource_arn = _stage_wildcard_arn(method_arn)
     tenant_resp = _get_table().get_item(Key={"PK": f"TENANT#{tenant_id}", "SK": "METADATA"})
     tenant = tenant_resp.get("Item")
     if not tenant or tenant.get("status") != "ACTIVE":
-        return _build_policy(f"{tenant_id}:{username}", "Deny", method_arn)
+        return _build_policy(f"{tenant_id}:{username}", "Deny", resource_arn)
 
     context_data = {
         "tenantId": tenant_id,
@@ -85,4 +107,4 @@ def lambda_handler(event: dict[str, Any], _context: Any) -> dict[str, Any]:
         "maxItems": int(tenant.get("max_items", 5)),
         "expectedApiKeyId": str(tenant.get("api_key_id", "")),
     }
-    return _build_policy(f"{tenant_id}:{username}", "Allow", method_arn, context_data)
+    return _build_policy(f"{tenant_id}:{username}", "Allow", resource_arn, context_data)
