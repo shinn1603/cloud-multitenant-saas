@@ -1,0 +1,1 @@
+"""Items CRUD service package."""
