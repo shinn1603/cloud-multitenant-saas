@@ -97,11 +97,12 @@ deploy_lambda() {
   package_lambda "$service_dir" "$zip_path"
 
   if aws lambda get-function --function-name "$fn_name" --region "$REGION" >/dev/null 2>&1; then
-    echo "[UPDATE] Updating Lambda function: $fn_name"
+    echo "[UPDATE] Updating Lambda function: $fn_name" >&2
     aws lambda update-function-code \
       --function-name "$fn_name" \
       --zip-file "fileb://${zip_path}" \
       --region "$REGION" >/dev/null
+    aws lambda wait function-updated-v2 --function-name "$fn_name" --region "$REGION"
     aws lambda update-function-configuration \
       --function-name "$fn_name" \
       --role "$LAB_ROLE_ARN" \
@@ -111,8 +112,9 @@ deploy_lambda() {
       --memory-size 256 \
       --environment "Variables={TABLE_NAME=${TABLE_NAME},JWT_SECRET_PARAM=${SSM_PARAM_NAME}}" \
       --region "$REGION" >/dev/null
+    aws lambda wait function-updated-v2 --function-name "$fn_name" --region "$REGION"
   else
-    echo "[CREATE] Creating Lambda function: $fn_name"
+    echo "[CREATE] Creating Lambda function: $fn_name" >&2
     aws lambda create-function \
       --function-name "$fn_name" \
       --runtime python3.12 \
@@ -124,9 +126,16 @@ deploy_lambda() {
       --environment "Variables={TABLE_NAME=${TABLE_NAME},JWT_SECRET_PARAM=${SSM_PARAM_NAME}}" \
       --tags "Project=${PROJECT_TAG},Owner=${OWNER_TAG},Environment=${ENV_TAG}" \
       --region "$REGION" >/dev/null
+    aws lambda wait function-active-v2 --function-name "$fn_name" --region "$REGION"
   fi
 
-  aws lambda get-function --function-name "$fn_name" --region "$REGION" --query 'Configuration.FunctionArn' --output text
+  local fn_arn
+  fn_arn=$(aws lambda get-function --function-name "$fn_name" --region "$REGION" --query 'Configuration.FunctionArn' --output text)
+  aws lambda tag-resource \
+    --resource "$fn_arn" \
+    --tags "Project=${PROJECT_TAG},Owner=${OWNER_TAG},Environment=${ENV_TAG}" \
+    --region "$REGION" >/dev/null
+  echo "$fn_arn"
 }
 
 AUTH_FN_NAME="MultiTenantSaaS-AuthFunction"
@@ -253,6 +262,41 @@ wire_lambda_method() {
     --region "$REGION" >/dev/null
 }
 
+wire_cors_options() {
+  local resource_id="$1"
+  aws apigateway put-method \
+    --rest-api-id "$API_ID" \
+    --resource-id "$resource_id" \
+    --http-method OPTIONS \
+    --authorization-type NONE \
+    --no-api-key-required \
+    --region "$REGION" >/dev/null
+
+  aws apigateway put-method-response \
+    --rest-api-id "$API_ID" \
+    --resource-id "$resource_id" \
+    --http-method OPTIONS \
+    --status-code 200 \
+    --response-parameters '{"method.response.header.Access-Control-Allow-Headers":true,"method.response.header.Access-Control-Allow-Methods":true,"method.response.header.Access-Control-Allow-Origin":true}' \
+    --region "$REGION" >/dev/null
+
+  aws apigateway put-integration \
+    --rest-api-id "$API_ID" \
+    --resource-id "$resource_id" \
+    --http-method OPTIONS \
+    --type MOCK \
+    --request-templates '{"application/json":"{\"statusCode\": 200}"}' \
+    --region "$REGION" >/dev/null
+
+  aws apigateway put-integration-response \
+    --rest-api-id "$API_ID" \
+    --resource-id "$resource_id" \
+    --http-method OPTIONS \
+    --status-code 200 \
+    --response-parameters '{"method.response.header.Access-Control-Allow-Headers":"'\''Content-Type,Authorization,x-api-key'\''","method.response.header.Access-Control-Allow-Methods":"'\''GET,POST,PUT,DELETE,OPTIONS'\''","method.response.header.Access-Control-Allow-Origin":"'\''*'\''"}' \
+    --region "$REGION" >/dev/null
+}
+
 wire_lambda_method "$RES_HEALTH" "GET" "$AUTH_FN_ARN" "NONE" "" "false"
 wire_lambda_method "$RES_LOGIN" "POST" "$AUTH_FN_ARN" "NONE" "" "false"
 wire_lambda_method "$RES_ITEMS" "GET" "$ITEMS_FN_ARN" "CUSTOM" "$AUTHZ_ID" "true"
@@ -261,6 +305,20 @@ wire_lambda_method "$RES_ITEM_ID" "GET" "$ITEMS_FN_ARN" "CUSTOM" "$AUTHZ_ID" "tr
 wire_lambda_method "$RES_ITEM_ID" "PUT" "$ITEMS_FN_ARN" "CUSTOM" "$AUTHZ_ID" "true"
 wire_lambda_method "$RES_ITEM_ID" "DELETE" "$ITEMS_FN_ARN" "CUSTOM" "$AUTHZ_ID" "true"
 wire_lambda_method "$RES_USAGE" "GET" "$ITEMS_FN_ARN" "CUSTOM" "$AUTHZ_ID" "true"
+
+wire_cors_options "$RES_HEALTH"
+wire_cors_options "$RES_LOGIN"
+wire_cors_options "$RES_ITEMS"
+wire_cors_options "$RES_ITEM_ID"
+wire_cors_options "$RES_USAGE"
+
+for gw_resp in DEFAULT_4XX DEFAULT_5XX; do
+  aws apigateway put-gateway-response \
+    --rest-api-id "$API_ID" \
+    --response-type "$gw_resp" \
+    --response-parameters '{"gatewayresponse.header.Access-Control-Allow-Origin":"'\''*'\''","gatewayresponse.header.Access-Control-Allow-Headers":"'\''Content-Type,Authorization,x-api-key'\''"}' \
+    --region "$REGION" >/dev/null
+done
 
 # 9. Grant API Gateway permission to invoke all 3 Lambdas
 grant_apigw_invoke() {
@@ -305,6 +363,16 @@ ensure_usage_plan() {
       --quota "limit=${daily_quota},period=DAY" \
       --tags "Project=${PROJECT_TAG},Owner=${OWNER_TAG},Environment=${ENV_TAG}" \
       --region "$REGION" --query 'id' --output text)
+  else
+    local stage_attached
+    stage_attached=$(aws apigateway get-usage-plan --usage-plan-id "$plan_id" --region "$REGION" \
+      --query "apiStages[?apiId=='${API_ID}' && stage=='${STAGE_NAME}'] | length(@)" --output text)
+    if [[ "$stage_attached" == "0" ]]; then
+      aws apigateway update-usage-plan \
+        --usage-plan-id "$plan_id" \
+        --patch-operations "op=add,path=/apiStages,value=${API_ID}:${STAGE_NAME}" \
+        --region "$REGION" >/dev/null
+    fi
   fi
   echo "$plan_id"
 }

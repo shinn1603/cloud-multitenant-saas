@@ -29,6 +29,9 @@ def build_seed_records(
     now_iso: str,
 ) -> list[dict[str, Any]]:
     """Build METADATA and USER records for acme (FREE), beta (PRO), and globex (SUSPENDED)."""
+    if len(demo_password) < 8:
+        raise ValueError("demo_password must be at least 8 characters long")
+
     tenants = [
         {
             "tenant_id": "acme",
@@ -62,7 +65,9 @@ def build_seed_records(
     records: list[dict[str, Any]] = []
     for t in tenants:
         tid = t["tenant_id"]
-        api_key_id = api_key_ids.get(tid, "")
+        api_key_id = str(api_key_ids.get(tid, "")).strip()
+        if t["status"] == "ACTIVE" and not api_key_id:
+            raise ValueError(f"Missing api_key_id for active tenant '{tid}'")
         records.append(
             {
                 "PK": f"TENANT#{tid}",
