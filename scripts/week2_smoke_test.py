@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import sys
@@ -72,13 +73,29 @@ def resolve_api_config(
     return api_url, key_ids
 
 
+def resolve_demo_password(cli_value: str | None) -> str:
+    """Resolve demo password from CLI/env/interactive prompt without hardcoding in Git."""
+    pw = cli_value or os.environ.get("DEMO_TENANT_PASSWORD", "")
+    if not pw and sys.stdin.isatty():
+        pw = getpass.getpass("Enter demo tenant password (min 8 chars): ")
+    if len(pw) < 8:
+        raise ValueError("Set DEMO_TENANT_PASSWORD (>= 8 chars) or pass --demo-password.")
+    return pw
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Smoke test live Week 2 AWS API endpoints.")
     parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"))
     parser.add_argument("--stage", default=os.environ.get("STAGE_NAME", "prod"))
     parser.add_argument("--outputs-file", default="/tmp/week2_outputs.json")
-    parser.add_argument("--demo-password", default=os.environ.get("DEMO_TENANT_PASSWORD", "TenantDemo#2026"))
+    parser.add_argument("--demo-password", default=None)
     args = parser.parse_args()
+
+    try:
+        demo_password = resolve_demo_password(args.demo_password)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
 
     if args.region not in ALLOWED_REGIONS:
         print(f"[ERROR] Region '{args.region}' is not allowed in Learner Lab.", file=sys.stderr)
@@ -119,7 +136,7 @@ def main() -> int:
     code, acme_login = http_json(
         "POST",
         f"{api_url}/auth/login",
-        payload={"tenant_id": "acme", "username": "alice", "password": args.demo_password},
+        payload={"tenant_id": "acme", "username": "alice", "password": demo_password},
     )
     acme_token = acme_login.get("access_token", "")
     check("POST /auth/login (acme/alice) issues JWT", code == 200 and bool(acme_token), f"plan={acme_login.get('plan')}")
@@ -127,7 +144,7 @@ def main() -> int:
     code, beta_login = http_json(
         "POST",
         f"{api_url}/auth/login",
-        payload={"tenant_id": "beta", "username": "bob", "password": args.demo_password},
+        payload={"tenant_id": "beta", "username": "bob", "password": demo_password},
     )
     beta_token = beta_login.get("access_token", "")
     check("POST /auth/login (beta/bob) issues JWT", code == 200 and bool(beta_token), f"plan={beta_login.get('plan')}")
@@ -135,7 +152,7 @@ def main() -> int:
     code, _ = http_json(
         "POST",
         f"{api_url}/auth/login",
-        payload={"tenant_id": "globex", "username": "charlie", "password": args.demo_password},
+        payload={"tenant_id": "globex", "username": "charlie", "password": demo_password},
     )
     check("POST /auth/login suspended tenant (globex) blocked with 403", code == 403, f"status={code}")
 

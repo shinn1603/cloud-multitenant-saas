@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import argparse
+import getpass
 import json
 import os
 import sys
@@ -96,13 +97,29 @@ def build_seed_records(
     return records
 
 
+def resolve_demo_password(cli_value: str | None) -> str:
+    """Resolve demo password from CLI/env/interactive prompt without hardcoding in Git."""
+    pw = cli_value or os.environ.get("DEMO_TENANT_PASSWORD", "")
+    if not pw and sys.stdin.isatty():
+        pw = getpass.getpass("Enter demo tenant password (min 8 chars): ")
+    if len(pw) < 8:
+        raise ValueError("Set DEMO_TENANT_PASSWORD (>= 8 chars) or pass --demo-password.")
+    return pw
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Seed sample tenants into MultiTenantSaaSData.")
     parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"))
     parser.add_argument("--table-name", default=os.environ.get("TABLE_NAME", "MultiTenantSaaSData"))
     parser.add_argument("--outputs-file", default="/tmp/week2_outputs.json")
-    parser.add_argument("--demo-password", default=os.environ.get("DEMO_TENANT_PASSWORD", "TenantDemo#2026"))
+    parser.add_argument("--demo-password", default=None)
     args = parser.parse_args()
+
+    try:
+        demo_password = resolve_demo_password(args.demo_password)
+    except ValueError as exc:
+        print(f"[ERROR] {exc}", file=sys.stderr)
+        return 1
 
     if args.region not in ALLOWED_REGIONS:
         print(f"[ERROR] Region '{args.region}' is not allowed in Learner Lab.", file=sys.stderr)
@@ -118,7 +135,7 @@ def main() -> int:
 
     table = boto3.resource("dynamodb", region_name=args.region).Table(args.table_name)
     now_iso = datetime.now(timezone.utc).isoformat()
-    records = build_seed_records(api_key_ids, args.demo_password, now_iso)
+    records = build_seed_records(api_key_ids, demo_password, now_iso)
 
     for rec in records:
         table.put_item(Item=rec)

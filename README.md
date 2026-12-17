@@ -53,6 +53,7 @@ chmod +x scripts/week1_setup.sh scripts/week1_verify.sh scripts/week2_deploy.sh
 ./scripts/week2_deploy.sh us-east-1
 
 # 3. Nạp dữ liệu 3 tenant mẫu (acme FREE, beta PRO, globex SUSPENDED)
+export DEMO_TENANT_PASSWORD="<your-demo-password-min-8-chars>"
 python3 scripts/week2_seed.py --region us-east-1
 ```
 
@@ -62,6 +63,7 @@ python3 scripts/week2_seed.py --region us-east-1
 python3 -m unittest discover -s tests -v
 
 # Kiểm thử live API trên AWS (đạt PASS=17 | FAIL=0)
+export DEMO_TENANT_PASSWORD="<your-demo-password-min-8-chars>"
 python3 scripts/week2_smoke_test.py --region us-east-1
 ```
 
