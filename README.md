@@ -37,19 +37,32 @@ Thiết kế và triển khai một backend SaaS đa khách hàng (**Multi-Tenan
 
 ---
 
-## 4. Hướng dẫn triển khai & dọn dẹp tài nguyên (Tuần 1)
+## 4. Hướng dẫn triển khai, kiểm thử & dọn dẹp tài nguyên
 
-### Triển khai và kiểm tra trên AWS CloudShell (`us-east-1`)
+### Triển khai Tuần 1–2 trên AWS CloudShell (`us-east-1`)
 ```bash
 git clone https://github.com/shinn1603/cloud-multitenant-saas.git
 cd cloud-multitenant-saas
-chmod +x scripts/week1_setup.sh scripts/week1_verify.sh
+chmod +x scripts/week1_setup.sh scripts/week1_verify.sh scripts/week2_deploy.sh
 
-# 1. Tạo S3 Artifact Bucket (Block Public Access, AES256, Versioning) và bảng DynamoDB MultiTenantSaaSData
+# 1. Hạ tầng nền tảng Tuần 1 (S3 Bucket & bảng DynamoDB MultiTenantSaaSData)
 ./scripts/week1_setup.sh us-east-1
-
-# 2. Kiểm tra tự động 9 hạng mục cấu hình và Tags
 ./scripts/week1_verify.sh us-east-1
+
+# 2. Triển khai lõi Tuần 2 (SSM SecureString, 3 Lambda, REST API v1, Usage Plans & API Keys)
+./scripts/week2_deploy.sh us-east-1
+
+# 3. Nạp dữ liệu 3 tenant mẫu (acme FREE, beta PRO, globex SUSPENDED)
+python3 scripts/week2_seed.py --region us-east-1
+```
+
+### Kiểm thử cục bộ & Kiểm thử endpoint thật trên AWS
+```bash
+# Kiểm thử đơn vị cục bộ (JWT, Authorizer, mô phỏng cách ly DynamoDB)
+python3 -m unittest discover -s tests -v
+
+# Kiểm thử live API trên AWS (đạt PASS=17 | FAIL=0)
+python3 scripts/week2_smoke_test.py --region us-east-1
 ```
 
 ### Dọn dẹp tài nguyên sau buổi thực hành (Cleanup)
@@ -61,19 +74,32 @@ chmod +x scripts/week1_cleanup.sh
 
 ---
 
-## 5. Cấu trúc thư mục (Tuần 1)
+## 5. Cấu trúc thư mục (Cập nhật Tuần 2)
 ```text
 cloud-multitenant-saas/
 ├── docs/
 │   ├── architecture.md          # Nghiên cứu dịch vụ, thiết kế DynamoDB, JWT, bảo mật & Cost Model
-│   ├── architecture-diagram.png # Sơ đồ kiến trúc (phân biệt phần đã làm Tuần 1 và kế hoạch Tuần 2–3)
-│   └── worklog-week1.md         # Nhật ký công việc & khai báo AI Tuần 1 (Markdown)
+│   ├── architecture-diagram.png # Sơ đồ kiến trúc tổng thể hệ thống
+│   ├── worklog-week1.md         # Nhật ký công việc & khai báo AI Tuần 1 (Markdown)
+│   └── worklog-week2.md         # Nhật ký công việc & khai báo AI Tuần 2 (Markdown)
 ├── evidence/
-│   └── week1/                   # Ảnh chụp minh chứng triển khai & kiểm thử trên AWS Console/CloudShell
+│   ├── week1/                   # Ảnh chụp minh chứng hạ tầng nền tảng Tuần 1
+│   └── week2/                   # 11 ảnh chụp triển khai & smoke test Tuần 2
 ├── scripts/
-│   ├── week1_setup.sh           # Script khởi tạo hạ tầng nền tảng (S3, DynamoDB, Tags)
-│   ├── week1_verify.sh          # Script kiểm tra tự động cấu hình hạ tầng Tuần 1
-│   └── week1_cleanup.sh         # Script dọn dẹp sạch S3 (gồm Versions/DeleteMarkers) và DynamoDB
+│   ├── week1_setup.sh           # Khởi tạo S3, DynamoDB, Tags
+│   ├── week1_verify.sh          # Kiểm tra tự động cấu hình Tuần 1 (PASS=9)
+│   ├── week1_cleanup.sh         # Dọn dẹp sạch S3 (Versions/DeleteMarkers) và DynamoDB
+│   ├── week2_deploy.sh          # Triển khai SSM JWT_SECRET, 3 Lambda, REST API v1, Usage Plans
+│   ├── week2_seed.py            # Nạp 3 tenant mẫu và user PBKDF2-SHA256
+│   └── week2_smoke_test.py      # Kiểm thử live API endpoints (PASS=17)
+├── src/
+│   ├── shared/                  # jwt_utils.py, http_utils.py, ssm_utils.py
+│   ├── auth_service/            # Lambda cấp self-issued HS256 JWT (/health, /auth/login)
+│   ├── authorizer/              # Lambda Authorizer TOKEN gắn tenant context
+│   └── items_service/           # Lambda CRUD /items, /tenant/usage & cách ly PK
+├── tests/
+│   ├── test_unit_jwt.py         # Unit test JWT, PBKDF2, HTTP & SSM cache
+│   └── test_unit_isolation.py   # Unit test Authorizer & mô phỏng cách ly tenant
 ├── .gitattributes
 ├── .gitignore
 └── README.md
