@@ -46,9 +46,36 @@ def http_json(
         return err.code, parsed
 
 
+def resolve_api_config(
+    apigw: Any,
+    region: str,
+    stage: str,
+    outputs_path: Path,
+) -> tuple[str, dict[str, str]]:
+    """Load API URL and key IDs from outputs file, falling back to AWS API Gateway discovery."""
+    if outputs_path.exists():
+        outputs = json.loads(outputs_path.read_text(encoding="utf-8"))
+        return outputs["api_url"].rstrip("/"), outputs["api_key_ids"]
+
+    apis = apigw.get_rest_apis(limit=100).get("items", [])
+    target_api = next((a for a in apis if a.get("name") == "MultiTenantSaaS-API"), None)
+    if not target_api:
+        raise RuntimeError("MultiTenantSaaS-API not found in API Gateway. Run week2_deploy.sh first.")
+
+    api_url = f"https://{target_api['id']}.execute-api.{region}.amazonaws.com/{stage}"
+    keys = apigw.get_api_keys(limit=100).get("items", [])
+    by_name = {k["name"]: k["id"] for k in keys}
+    key_ids = {
+        "acme": by_name["saas-key-acme-free"],
+        "beta": by_name["saas-key-beta-pro"],
+    }
+    return api_url, key_ids
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description="Smoke test live Week 2 AWS API endpoints.")
     parser.add_argument("--region", default=os.environ.get("AWS_REGION", "us-east-1"))
+    parser.add_argument("--stage", default=os.environ.get("STAGE_NAME", "prod"))
     parser.add_argument("--outputs-file", default="/tmp/week2_outputs.json")
     parser.add_argument("--demo-password", default=os.environ.get("DEMO_TENANT_PASSWORD", "TenantDemo#2026"))
     args = parser.parse_args()
@@ -57,22 +84,17 @@ def main() -> int:
         print(f"[ERROR] Region '{args.region}' is not allowed in Learner Lab.", file=sys.stderr)
         return 1
 
-    outputs_path = Path(args.outputs_file)
-    if not outputs_path.exists():
-        print(f"[ERROR] Outputs file not found: {outputs_path}", file=sys.stderr)
-        return 1
-
-    outputs = json.loads(outputs_path.read_text(encoding="utf-8"))
-    api_url = outputs["api_url"].rstrip("/")
-    key_ids = outputs["api_key_ids"]
-
+    account_id = boto3.client("sts", region_name=args.region).get_caller_identity()["Account"]
     apigw = boto3.client("apigateway", region_name=args.region)
+    api_url, key_ids = resolve_api_config(apigw, args.region, args.stage, Path(args.outputs_file))
+
     acme_key = apigw.get_api_key(apiKey=key_ids["acme"], includeValue=True)["value"]
     beta_key = apigw.get_api_key(apiKey=key_ids["beta"], includeValue=True)["value"]
 
     now_hcm = datetime.now(timezone(timedelta(hours=7))).strftime("%Y-%m-%d %H:%M:%S %z")
     print("=================================================================")
     print(" Week 2 Live API Smoke Test — Serverless Multi-Tenant SaaS")
+    print(f" Account ID       : {account_id} | Region: {args.region}")
     print(f" Timestamp (UTC+7): {now_hcm}")
     print(f" API URL          : {api_url}")
     print("=================================================================")
@@ -93,7 +115,7 @@ def main() -> int:
     code, body = http_json("GET", f"{api_url}/health")
     check("GET /health returns 200", code == 200 and body.get("status") == "ok", f"status={code}")
 
-    # 2. Login acme (FREE) and beta (PRO)
+    # 2. Login acme (FREE), beta (PRO), and suspended globex
     code, acme_login = http_json(
         "POST",
         f"{api_url}/auth/login",
@@ -110,13 +132,23 @@ def main() -> int:
     beta_token = beta_login.get("access_token", "")
     check("POST /auth/login (beta/bob) issues JWT", code == 200 and bool(beta_token), f"plan={beta_login.get('plan')}")
 
-    # 3. Invalid login & invalid token checks
+    code, _ = http_json(
+        "POST",
+        f"{api_url}/auth/login",
+        payload={"tenant_id": "globex", "username": "charlie", "password": args.demo_password},
+    )
+    check("POST /auth/login suspended tenant (globex) blocked with 403", code == 403, f"status={code}")
+
+    # 3. Invalid login & missing/invalid token checks
     code, _ = http_json(
         "POST",
         f"{api_url}/auth/login",
         payload={"tenant_id": "acme", "username": "alice", "password": "WrongPassword!"},
     )
     check("POST /auth/login wrong password returns 401", code == 401, f"status={code}")
+
+    code, _ = http_json("GET", f"{api_url}/items", headers={"x-api-key": acme_key})
+    check("GET /items without JWT returns 401", code == 401, f"status={code}")
 
     code, _ = http_json(
         "GET",
@@ -125,8 +157,13 @@ def main() -> int:
     )
     check("GET /items with invalid JWT returns 401", code == 401, f"status={code}")
 
-    # 4. CRUD /items for acme
+    # 4. CRUD /items for acme (create persistent + temp item to verify DELETE without filling quota)
     acme_headers = {"Authorization": f"Bearer {acme_token}", "x-api-key": acme_key}
+    code, existing = http_json("GET", f"{api_url}/items", headers=acme_headers)
+    if code == 200 and existing.get("count", 0) >= 4:
+        for old_item in existing.get("items", [])[1:]:
+            http_json("DELETE", f"{api_url}/items/{old_item['item_id']}", headers=acme_headers)
+
     code, created = http_json(
         "POST",
         f"{api_url}/items",
@@ -136,8 +173,17 @@ def main() -> int:
     item_id = created.get("item", {}).get("item_id", "")
     check("POST /items creates item for acme", code == 201 and bool(item_id), f"item_id={item_id}")
 
+    code, temp_created = http_json(
+        "POST",
+        f"{api_url}/items",
+        headers=acme_headers,
+        payload={"title": "Temp Delete Item", "content": "Verify DELETE endpoint"},
+    )
+    temp_id = temp_created.get("item", {}).get("item_id", "")
+    check("POST /items creates temporary item", code == 201 and bool(temp_id), f"item_id={temp_id}")
+
     code, listed = http_json("GET", f"{api_url}/items", headers=acme_headers)
-    check("GET /items lists acme items", code == 200 and listed.get("count", 0) >= 1, f"count={listed.get('count')}")
+    check("GET /items lists acme items", code == 200 and listed.get("count", 0) >= 2, f"count={listed.get('count')}")
 
     code, fetched = http_json("GET", f"{api_url}/items/{item_id}", headers=acme_headers)
     check("GET /items/{itemId} reads acme item", code == 200 and fetched.get("item", {}).get("item_id") == item_id)
@@ -150,18 +196,31 @@ def main() -> int:
     )
     check("PUT /items/{itemId} updates item status", code == 200 and updated.get("item", {}).get("status") == "DONE")
 
-    # 5. Tenant usage metering endpoint
+    code, deleted = http_json("DELETE", f"{api_url}/items/{temp_id}", headers=acme_headers)
+    check("DELETE /items/{itemId} deletes temporary item", code == 200 and deleted.get("deleted") is True)
+
+    # 5. Cross-tenant & API key isolation sanity checks
+    beta_headers = {"Authorization": f"Bearer {beta_token}", "x-api-key": beta_key}
+    code, _ = http_json("GET", f"{api_url}/items/{item_id}", headers=beta_headers)
+    check("Cross-tenant GET /items/{acme_item} by beta blocked with 404", code == 404, f"status={code}")
+
+    code, _ = http_json(
+        "GET",
+        f"{api_url}/items",
+        headers={"Authorization": f"Bearer {acme_token}", "x-api-key": beta_key},
+    )
+    check("API key mismatch (acme JWT + beta key) blocked with 403", code == 403, f"status={code}")
+
+    code, beta_list = http_json("GET", f"{api_url}/items", headers=beta_headers)
+    check("GET /items for beta stays isolated", code == 200 and all(i.get("PK") == "TENANT#beta" for i in beta_list.get("items", [])))
+
+    # 6. Tenant usage metering endpoint
     code, usage = http_json("GET", f"{api_url}/tenant/usage", headers=acme_headers)
     check(
         "GET /tenant/usage returns metering metrics",
         code == 200 and len(usage.get("daily_usage", [])) >= 1,
         f"current_items={usage.get('current_items')}",
     )
-
-    # Confirm beta token & key work independently
-    beta_headers = {"Authorization": f"Bearer {beta_token}", "x-api-key": beta_key}
-    code, beta_list = http_json("GET", f"{api_url}/items", headers=beta_headers)
-    check("GET /items for beta stays isolated", code == 200 and all(i.get("PK") == "TENANT#beta" for i in beta_list.get("items", [])))
 
     print("=================================================================")
     print(f" Summary: PASS={passed} | FAIL={failed}")
