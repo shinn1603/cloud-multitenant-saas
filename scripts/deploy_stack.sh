@@ -44,6 +44,22 @@ if ! aws s3api head-bucket --bucket "$BUCKET_NAME" 2>/dev/null; then
   exit 1
 fi
 
+# Verify LabRole exists (never create IAM roles/users in Learner Lab)
+if aws iam get-role --role-name LabRole --query 'Role.Arn' --output text >/dev/null 2>&1; then
+  echo "[OK] Verified LabRole: $LAB_ROLE_ARN"
+else
+  echo "[WARN] iam:GetRole not permitted; proceeding with standard role ARN: $LAB_ROLE_ARN"
+fi
+
+# When reusing Week 1 DynamoDB table, verify it exists before deploying stack
+if [[ "$CREATE_TABLE" == "false" ]]; then
+  if ! aws dynamodb describe-table --table-name "$EXISTING_TABLE_NAME" --region "$REGION" >/dev/null 2>&1; then
+    echo "[ERROR] DynamoDB table '$EXISTING_TABLE_NAME' not found. Run ./scripts/week1_setup.sh $REGION or set CREATE_DYNAMODB_TABLE=true." >&2
+    exit 1
+  fi
+  echo "[OK] Reusing existing DynamoDB table: $EXISTING_TABLE_NAME"
+fi
+
 # Ensure JWT secret exists as SSM SecureString (CloudFormation does not create SecureString natively)
 if aws ssm get-parameter --name "$SSM_PARAM_NAME" --region "$REGION" >/dev/null 2>&1; then
   echo "[SKIP] SSM SecureString already exists: $SSM_PARAM_NAME"
@@ -87,7 +103,7 @@ with zipfile.ZipFile(out_zip, "w", zipfile.ZIP_DEFLATED) as zf:
 PYEOF
 
   local sha_short
-  sha_short=$(sha256sum "$zip_path" | awk '{print substr($1,1,12)}')
+  sha_short=$(python3 -c "import hashlib, sys; print(hashlib.sha256(open(sys.argv[1],'rb').read()).hexdigest()[:12])" "$zip_path")
   local s3_key="cfn-artifacts/${service_dir}-${sha_short}.zip"
   aws s3 cp "$zip_path" "s3://${BUCKET_NAME}/${s3_key}" --region "$REGION" >/dev/null
   echo "[UPLOAD] s3://${BUCKET_NAME}/${s3_key}" >&2
@@ -146,6 +162,11 @@ payload = {
     "table_name": outputs.get("TableName", ""),
     "free_plan_id": outputs.get("FreePlanId", ""),
     "pro_plan_id": outputs.get("ProPlanId", ""),
+    "auth_function_name": outputs.get("AuthFunctionName", ""),
+    "authorizer_function_name": outputs.get("AuthorizerFunctionName", ""),
+    "items_function_name": outputs.get("ItemsFunctionName", ""),
+    "auth_log_group": outputs.get("AuthLogGroupName", ""),
+    "items_log_group": outputs.get("ItemsLogGroupName", ""),
     "api_key_ids": {
         "acme": outputs.get("AcmeApiKeyId", ""),
         "beta": outputs.get("BetaApiKeyId", ""),
