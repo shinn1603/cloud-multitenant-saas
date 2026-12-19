@@ -1,0 +1,572 @@
+AWSTemplateFormatVersion: '2010-09-09'
+Description: >-
+  Serverless Multi-Tenant SaaS Backend with Per-Tenant Data Isolation (Pool Model,
+  self-issued HS256 JWT without Cognito, API Gateway REST v1 Usage Plans, Lambda,
+  DynamoDB On-Demand, CloudWatch Logs).
+
+Parameters:
+  ProjectTag:
+    Type: String
+    Default: MultiTenantSaaS
+    Description: Standard Project tag applied to supported resources.
+  OwnerTag:
+    Type: String
+    Default: '24110343'
+    Description: Student ID tag applied to supported resources.
+  EnvironmentTag:
+    Type: String
+    Default: Development
+    AllowedValues: [Development, Staging, Production]
+    Description: Deployment environment tag.
+  StageName:
+    Type: String
+    Default: prod
+    Description: API Gateway stage name.
+  LabRoleArn:
+    Type: String
+    Description: Pre-existing AWS Academy Learner Lab IAM Role ARN (do not create IAM roles).
+  ArtifactBucketName:
+    Type: String
+    Description: Existing S3 bucket storing packaged Lambda deployment zip artifacts.
+  AuthCodeKey:
+    Type: String
+    Description: S3 object key for Auth Lambda zip package.
+  AuthorizerCodeKey:
+    Type: String
+    Description: S3 object key for Authorizer Lambda zip package.
+  ItemsCodeKey:
+    Type: String
+    Description: S3 object key for Items CRUD Lambda zip package.
+  JwtSecretParamName:
+    Type: String
+    Default: /multitenant-saas/jwt-secret
+    Description: Existing SSM Parameter Store SecureString name holding HS256 JWT secret.
+  CreateDynamoDBTable:
+    Type: String
+    Default: 'false'
+    AllowedValues: ['true', 'false']
+    Description: Set true to provision a stack-managed DynamoDB table, false to reuse ExistingTableName.
+  ExistingTableName:
+    Type: String
+    Default: MultiTenantSaaSData
+    Description: Existing DynamoDB table name when CreateDynamoDBTable is false.
+  LogRetentionDays:
+    Type: Number
+    Default: 14
+    AllowedValues: [7, 14, 30]
+    Description: CloudWatch Logs retention period to control cost.
+
+Conditions:
+  ShouldCreateTable: !Equals [!Ref CreateDynamoDBTable, 'true']
+
+Resources:
+  # Optional stack-managed DynamoDB Pool table (set CreateDynamoDBTable=true for clean rebuild)
+  SaasDataTable:
+    Type: AWS::DynamoDB::Table
+    Condition: ShouldCreateTable
+    Properties:
+      TableName: !Sub '${AWS::StackName}-Data'
+      BillingMode: PAY_PER_REQUEST
+      AttributeDefinitions:
+        - AttributeName: PK
+          AttributeType: S
+        - AttributeName: SK
+          AttributeType: S
+      KeySchema:
+        - AttributeName: PK
+          KeyType: HASH
+        - AttributeName: SK
+          KeyType: RANGE
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # Explicit CloudWatch Log Groups with finite retention for cost control
+  AuthLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-AuthFunction'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  AuthorizerLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-AuthorizerFunction'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  ItemsLogGroup:
+    Type: AWS::Logs::LogGroup
+    Properties:
+      LogGroupName: !Sub '/aws/lambda/${AWS::StackName}-ItemsFunction'
+      RetentionInDays: !Ref LogRetentionDays
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # Lambda Functions (use pre-existing LabRole; do not set ReservedConcurrentExecutions in Learner Lab)
+  AuthFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AuthLogGroup
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-AuthFunction'
+      Runtime: python3.12
+      Handler: auth_service.handler.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref AuthCodeKey
+      Environment:
+        Variables:
+          TABLE_NAME: !If [ShouldCreateTable, !Ref SaasDataTable, !Ref ExistingTableName]
+          JWT_SECRET_PARAM: !Ref JwtSecretParamName
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  AuthorizerFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: AuthorizerLogGroup
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-AuthorizerFunction'
+      Runtime: python3.12
+      Handler: authorizer.handler.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref AuthorizerCodeKey
+      Environment:
+        Variables:
+          TABLE_NAME: !If [ShouldCreateTable, !Ref SaasDataTable, !Ref ExistingTableName]
+          JWT_SECRET_PARAM: !Ref JwtSecretParamName
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  ItemsFunction:
+    Type: AWS::Lambda::Function
+    DependsOn: ItemsLogGroup
+    Properties:
+      FunctionName: !Sub '${AWS::StackName}-ItemsFunction'
+      Runtime: python3.12
+      Handler: items_service.handler.lambda_handler
+      Role: !Ref LabRoleArn
+      Timeout: 15
+      MemorySize: 256
+      Code:
+        S3Bucket: !Ref ArtifactBucketName
+        S3Key: !Ref ItemsCodeKey
+      Environment:
+        Variables:
+          TABLE_NAME: !If [ShouldCreateTable, !Ref SaasDataTable, !Ref ExistingTableName]
+          JWT_SECRET_PARAM: !Ref JwtSecretParamName
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # REST API v1 (required for API Keys & Usage Plans)
+  SaasRestApi:
+    Type: AWS::ApiGateway::RestApi
+    Properties:
+      Name: !Sub '${AWS::StackName}-API'
+      Description: Multi-Tenant SaaS REST API v1 (Self-issued HS256 JWT + Usage Plans)
+      EndpointConfiguration:
+        Types: [REGIONAL]
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # Resources
+  HealthResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !GetAtt SaasRestApi.RootResourceId
+      PathPart: health
+
+  AuthResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !GetAtt SaasRestApi.RootResourceId
+      PathPart: auth
+
+  LoginResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !Ref AuthResource
+      PathPart: login
+
+  ItemsResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !GetAtt SaasRestApi.RootResourceId
+      PathPart: items
+
+  ItemIdResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !Ref ItemsResource
+      PathPart: '{itemId}'
+
+  TenantResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !GetAtt SaasRestApi.RootResourceId
+      PathPart: tenant
+
+  UsageResource:
+    Type: AWS::ApiGateway::Resource
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ParentId: !Ref TenantResource
+      PathPart: usage
+
+  # TOKEN Lambda Authorizer
+  TenantJwtAuthorizer:
+    Type: AWS::ApiGateway::Authorizer
+    Properties:
+      Name: TenantJwtAuthorizer
+      RestApiId: !Ref SaasRestApi
+      Type: TOKEN
+      IdentitySource: method.request.header.Authorization
+      AuthorizerResultTtlInSeconds: 60
+      AuthorizerUri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthorizerFunction.Arn}/invocations'
+
+  # Lambda Invoke Permissions for API Gateway
+  AuthInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AuthFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SaasRestApi}/*'
+
+  AuthorizerInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref AuthorizerFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SaasRestApi}/*'
+
+  ItemsInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref ItemsFunction
+      Action: lambda:InvokeFunction
+      Principal: apigateway.amazonaws.com
+      SourceArn: !Sub 'arn:aws:execute-api:${AWS::Region}:${AWS::AccountId}:${SaasRestApi}/*'
+
+  # Methods (Public)
+  HealthGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref HealthResource
+      HttpMethod: GET
+      AuthorizationType: NONE
+      ApiKeyRequired: false
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations'
+
+  LoginPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref LoginResource
+      HttpMethod: POST
+      AuthorizationType: NONE
+      ApiKeyRequired: false
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${AuthFunction.Arn}/invocations'
+
+  # Methods (Protected by Lambda Authorizer + API Key)
+  ItemsGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref ItemsResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  ItemsPostMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref ItemsResource
+      HttpMethod: POST
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  ItemIdGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref ItemIdResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  ItemIdPutMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref ItemIdResource
+      HttpMethod: PUT
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  ItemIdDeleteMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref ItemIdResource
+      HttpMethod: DELETE
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  UsageGetMethod:
+    Type: AWS::ApiGateway::Method
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      ResourceId: !Ref UsageResource
+      HttpMethod: GET
+      AuthorizationType: CUSTOM
+      AuthorizerId: !Ref TenantJwtAuthorizer
+      ApiKeyRequired: true
+      Integration:
+        Type: AWS_PROXY
+        IntegrationHttpMethod: POST
+        Uri: !Sub 'arn:aws:apigateway:${AWS::Region}:lambda:path/2015-03-31/functions/${ItemsFunction.Arn}/invocations'
+
+  # Deployment & Stage
+  ApiDeployment:
+    Type: AWS::ApiGateway::Deployment
+    DependsOn:
+      - HealthGetMethod
+      - LoginPostMethod
+      - ItemsGetMethod
+      - ItemsPostMethod
+      - ItemIdGetMethod
+      - ItemIdPutMethod
+      - ItemIdDeleteMethod
+      - UsageGetMethod
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      Description: CloudFormation REST API v1 deployment
+
+  ApiStage:
+    Type: AWS::ApiGateway::Stage
+    Properties:
+      RestApiId: !Ref SaasRestApi
+      DeploymentId: !Ref ApiDeployment
+      StageName: !Ref StageName
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  # Usage Plans & API Keys
+  FreeUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    DependsOn: ApiStage
+    Properties:
+      UsagePlanName: !Sub '${AWS::StackName}-FREE'
+      ApiStages:
+        - ApiId: !Ref SaasRestApi
+          Stage: !Ref StageName
+      Throttle:
+        RateLimit: 2
+        BurstLimit: 5
+      Quota:
+        Limit: 100
+        Period: DAY
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  ProUsagePlan:
+    Type: AWS::ApiGateway::UsagePlan
+    DependsOn: ApiStage
+    Properties:
+      UsagePlanName: !Sub '${AWS::StackName}-PRO'
+      ApiStages:
+        - ApiId: !Ref SaasRestApi
+          Stage: !Ref StageName
+      Throttle:
+        RateLimit: 50
+        BurstLimit: 100
+      Quota:
+        Limit: 10000
+        Period: DAY
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  AcmeApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: !Sub '${AWS::StackName}-key-acme-free'
+      Enabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  BetaApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: !Sub '${AWS::StackName}-key-beta-pro'
+      Enabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  GlobexApiKey:
+    Type: AWS::ApiGateway::ApiKey
+    Properties:
+      Name: !Sub '${AWS::StackName}-key-globex-free'
+      Enabled: true
+      Tags:
+        - Key: Project
+          Value: !Ref ProjectTag
+        - Key: Owner
+          Value: !Ref OwnerTag
+        - Key: Environment
+          Value: !Ref EnvironmentTag
+
+  AcmeUsagePlanKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref AcmeApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref FreeUsagePlan
+
+  BetaUsagePlanKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref BetaApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref ProUsagePlan
+
+  GlobexUsagePlanKey:
+    Type: AWS::ApiGateway::UsagePlanKey
+    Properties:
+      KeyId: !Ref GlobexApiKey
+      KeyType: API_KEY
+      UsagePlanId: !Ref FreeUsagePlan
+
+Outputs:
+  ApiId:
+    Description: REST API v1 identifier
+    Value: !Ref SaasRestApi
+  ApiUrl:
+    Description: Base invoke URL for the deployed stage
+    Value: !Sub 'https://${SaasRestApi}.execute-api.${AWS::Region}.amazonaws.com/${StageName}'
+  TableName:
+    Description: DynamoDB table name used by the backend
+    Value: !If [ShouldCreateTable, !Ref SaasDataTable, !Ref ExistingTableName]
+  FreePlanId:
+    Value: !Ref FreeUsagePlan
+  ProPlanId:
+    Value: !Ref ProUsagePlan
+  AcmeApiKeyId:
+    Value: !Ref AcmeApiKey
+  BetaApiKeyId:
+    Value: !Ref BetaApiKey
+  GlobexApiKeyId:
+    Value: !Ref GlobexApiKey
