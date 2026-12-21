@@ -21,6 +21,7 @@ import getpass
 import json
 import os
 import sys
+import time
 import urllib.error
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor, as_completed
@@ -202,6 +203,15 @@ def main() -> int:
     )
     check("Tampered JWT signature returns 401", c == 401, f"status={c}")
 
+    # Helper to pace FREE-plan calls gently (rate=2/s, burst=5) outside the intentional 429 burst test
+    def http_paced(method: str, url: str, **kwargs: Any) -> tuple[int, dict[str, Any]]:
+        for attempt in range(3):
+            code, body = http_json(method, url, **kwargs)
+            if code != 429 or attempt == 2:
+                return code, body
+            time.sleep(1.0)
+        return 429, {}
+
     # 3. Cross-tenant CRUD isolation (create beta item, try GET/PUT/DELETE as acme)
     c, beta_item = http_json(
         "POST", f"{api_url}/items", headers=beta_headers,
@@ -211,7 +221,7 @@ def main() -> int:
     check("Create confidential item for beta", c == 201 and bool(beta_item_id), f"item_id={beta_item_id}")
 
     for method in ("GET", "PUT", "DELETE"):
-        c, _ = http_json(
+        c, _ = http_paced(
             method, f"{api_url}/items/{beta_item_id}", headers=acme_headers,
             payload={"title": "Hijacked by acme"} if method == "PUT" else None,
         )
@@ -226,15 +236,24 @@ def main() -> int:
     # Clean up beta's temporary test item
     http_json("DELETE", f"{api_url}/items/{beta_item_id}", headers=beta_headers)
 
-    # 4. Tenant ID spoofing (body & query)
-    c, _ = http_json(
+    # 4. Tenant ID spoofing (body & query, including camelCase tenantId & PK)
+    c, _ = http_paced(
         "POST", f"{api_url}/items", headers=acme_headers,
         payload={"tenant_id": "beta", "title": "Spoofed write"},
     )
     check("Spoofed body tenant_id blocked (403)", c == 403, f"status={c}")
 
-    c, _ = http_json("GET", f"{api_url}/items?tenant_id=beta", headers=acme_headers)
+    c, _ = http_paced("GET", f"{api_url}/items?tenant_id=beta", headers=acme_headers)
     check("Spoofed query tenant_id blocked (403)", c == 403, f"status={c}")
+
+    c, _ = http_paced(
+        "POST", f"{api_url}/items", headers=acme_headers,
+        payload={"tenantId": "beta", "title": "CamelCase spoof"},
+    )
+    check("Spoofed body tenantId blocked (403)", c == 403, f"status={c}")
+
+    c, _ = http_paced("GET", f"{api_url}/items?PK=TENANT%23beta", headers=acme_headers)
+    check("Spoofed query PK blocked (403)", c == 403, f"status={c}")
 
     # 5. API Key mismatch (both directions)
     c, _ = http_json(
@@ -243,7 +262,7 @@ def main() -> int:
     )
     check("API Key mismatch (acme JWT + beta PRO key) blocked", c == 403, f"status={c}")
 
-    c, _ = http_json(
+    c, _ = http_paced(
         "GET", f"{api_url}/items",
         headers={"Authorization": f"Bearer {beta_token}", "x-api-key": acme_key},
     )
@@ -251,24 +270,27 @@ def main() -> int:
 
     # 6. FREE plan item quota (max_items=5) -> fill up, expect 403 on 6th, then clean up created items
     created_acme_ids: list[str] = []
-    c, existing_acme = http_json("GET", f"{api_url}/items", headers=acme_headers)
+    c, existing_acme = http_paced("GET", f"{api_url}/items", headers=acme_headers)
     existing_count = existing_acme.get("count", 0) if c == 200 else 0
     for idx in range(max(0, 5 - existing_count)):
-        cr, body = http_json(
+        time.sleep(0.55)
+        cr, body = http_paced(
             "POST", f"{api_url}/items", headers=acme_headers,
             payload={"title": f"Quota Test #{idx + 1}"},
         )
         if cr == 201 and body.get("item", {}).get("item_id"):
             created_acme_ids.append(body["item"]["item_id"])
 
-    c_over, _ = http_json(
+    time.sleep(0.55)
+    c_over, _ = http_paced(
         "POST", f"{api_url}/items", headers=acme_headers,
         payload={"title": "Quota Overflow Item"},
     )
     check("FREE plan item quota (>5) blocked with 403", c_over == 403, f"status={c_over}")
 
     for item_id in created_acme_ids:
-        http_json("DELETE", f"{api_url}/items/{item_id}", headers=acme_headers)
+        time.sleep(0.55)
+        http_paced("DELETE", f"{api_url}/items/{item_id}", headers=acme_headers)
 
     # 7. Controlled burst throttling test (<= 6 workers for Learner Lab Lambda concurrency)
     print(f"[INFO] Running FREE burst test ({args.burst_requests} reqs, max_workers=6)...")

@@ -268,8 +268,8 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     req_ctx = event.get("requestContext") or {}
     authorizer = req_ctx.get("authorizer") or {}
-    tenant_id = str(authorizer.get("tenantId", "")).strip()
-    username = str(authorizer.get("username", "")).strip()
+    tenant_id = str(authorizer.get("tenantId", "")).strip().lower()
+    username = str(authorizer.get("username", "")).strip().lower()
     plan = str(authorizer.get("plan", "FREE")).strip()
     max_items = int(authorizer.get("maxItems", 5))
     expected_api_key_id = str(authorizer.get("expectedApiKeyId", "")).strip()
@@ -280,7 +280,7 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
     actual_api_key_id = str((req_ctx.get("identity") or {}).get("apiKeyId", "")).strip()
     memory_mb = int(getattr(context, "memory_limit_in_mb", 256) or 256)
 
-    if expected_api_key_id and actual_api_key_id != expected_api_key_id:
+    if not expected_api_key_id or actual_api_key_id != expected_api_key_id:
         duration_ms = (time.perf_counter() - started) * 1000
         emit_usage_log(
             tenant_id=tenant_id,
@@ -298,11 +298,16 @@ def lambda_handler(event: dict[str, Any], context: Any) -> dict[str, Any]:
 
     body = parse_json_body(event)
     query_params = event.get("queryStringParameters") or {}
-    spoof_candidates = [
-        str(val).strip().lower()
-        for val in (query_params.get("tenant_id"), body.get("tenant_id"))
-        if val is not None and str(val).strip()
-    ]
+    spoof_candidates: list[str] = []
+    for mapping in (query_params, body):
+        for raw_key, val in mapping.items():
+            key_lower = str(raw_key).lower()
+            if key_lower in ("tenant_id", "tenantid", "pk") and val is not None:
+                norm_val = str(val).strip().lower()
+                if norm_val.startswith("tenant#"):
+                    norm_val = norm_val[len("tenant#") :]
+                if norm_val:
+                    spoof_candidates.append(norm_val)
     if any(candidate != tenant_id for candidate in spoof_candidates):
         duration_ms = (time.perf_counter() - started) * 1000
         emit_usage_log(

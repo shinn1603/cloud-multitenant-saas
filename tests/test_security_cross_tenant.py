@@ -282,6 +282,49 @@ class CrossTenantSecurityTests(unittest.TestCase):
         self.assertEqual(r4["statusCode"], 403)
         self.assertEqual(logs4[0]["security_event"], "CROSS_TENANT_SPOOF_ATTEMPT")
 
+        # camelCase tenantId & raw PK spoofing in body/query must also be blocked
+        r5, logs5 = self._invoke_items(
+            method="POST",
+            path="/items",
+            tenant_id="acme",
+            username="alice",
+            plan="FREE",
+            max_items=2,
+            expected_key="key-acme-free",
+            actual_key="key-acme-free",
+            body={"tenantId": "beta", "title": "CamelCase spoof"},
+        )
+        self.assertEqual(r5["statusCode"], 403)
+        self.assertEqual(logs5[0]["security_event"], "CROSS_TENANT_SPOOF_ATTEMPT")
+
+        r6, logs6 = self._invoke_items(
+            method="GET",
+            path="/items",
+            tenant_id="acme",
+            username="alice",
+            plan="FREE",
+            max_items=2,
+            expected_key="key-acme-free",
+            actual_key="key-acme-free",
+            query_params={"PK": "TENANT#beta"},
+        )
+        self.assertEqual(r6["statusCode"], 403)
+        self.assertEqual(logs6[0]["security_event"], "CROSS_TENANT_SPOOF_ATTEMPT")
+
+        # Missing expectedApiKeyId must fail closed (403)
+        r7, logs7 = self._invoke_items(
+            method="GET",
+            path="/items",
+            tenant_id="acme",
+            username="alice",
+            plan="FREE",
+            max_items=2,
+            expected_key="",
+            actual_key="key-acme-free",
+        )
+        self.assertEqual(r7["statusCode"], 403)
+        self.assertEqual(logs7[0]["security_event"], "API_KEY_TENANT_MISMATCH")
+
     def test_free_plan_quota_blocks_excess_writes_without_affecting_pro(self) -> None:
         for i in range(2):
             resp, _ = self._invoke_items(
