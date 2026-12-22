@@ -167,6 +167,7 @@ payload = {
     "items_function_name": outputs.get("ItemsFunctionName", ""),
     "auth_log_group": outputs.get("AuthLogGroupName", ""),
     "items_log_group": outputs.get("ItemsLogGroupName", ""),
+    "dashboard_name": outputs.get("DashboardName", ""),
     "api_key_ids": {
         "acme": outputs.get("AcmeApiKeyId", ""),
         "beta": outputs.get("BetaApiKeyId", ""),

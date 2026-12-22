@@ -768,6 +768,7 @@ Resources:
                   "stat": "Maximum",
                   "period": 60,
                   "metrics": [
+                    ["AWS/Lambda", "ConcurrentExecutions", {"label": "Account Total"}],
                     ["AWS/Lambda", "ConcurrentExecutions", "FunctionName", "${ItemsFunction}"],
                     [".", "ConcurrentExecutions", ".", "${AuthorizerFunction}"],
                     [".", "ConcurrentExecutions", ".", "${AuthFunction}"]
