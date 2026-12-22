@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import re
 import unittest
 from pathlib import Path
@@ -93,6 +94,22 @@ class CloudFormationTemplateTests(unittest.TestCase):
             _, block = self.resources[gid]
             self.assertIn("\"'*'\"", block)
             self.assertIn("Content-Type,Authorization,x-api-key", block)
+
+    def test_cloudwatch_dashboard_json_and_alarms(self) -> None:
+        _, dash_block = self.resources["ObservabilityDashboard"]
+        self.assertNotIn("Tags:", dash_block, "AWS::CloudWatch::Dashboard does not support Tags in CFN")
+        match = re.search(r"DashboardBody:\s*!Sub\s*\n\s*-\s*\|-\n(.*?)\n\s*-\s*ResolvedTableName:", dash_block, re.DOTALL)
+        self.assertIsNotNone(match, "Could not locate DashboardBody JSON block")
+        raw_json_lines = [line[10:] for line in match.group(1).splitlines()]
+        parsed = json.loads("\n".join(raw_json_lines))
+        self.assertEqual(len(parsed["widgets"]), 6)
+
+        alarms = {k: v[1] for k, v in self.resources.items() if v[0] == "AWS::CloudWatch::Alarm"}
+        self.assertEqual(alarms.keys(), {"Api5xxAlarm", "ItemsLambdaErrorsAlarm", "LambdaConcurrencyAlarm"})
+        for name, block in alarms.items():
+            with self.subTest(alarm=name):
+                self.assertIn("TreatMissingData: notBreaching", block)
+                self.assertIn("Key: Project", block)
 
     def test_no_hardcoded_secrets_in_template_or_deploy_script(self) -> None:
         deploy_text = DEPLOY_SCRIPT_PATH.read_text(encoding="utf-8")
