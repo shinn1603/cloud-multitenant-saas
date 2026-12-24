@@ -10,7 +10,7 @@
 
 ## 1. Mục tiêu đề tài
 Thiết kế và triển khai một backend SaaS đa khách hàng (**Multi-Tenant Pool Model**) trên nền tảng AWS Serverless, đảm bảo:
-1. **Không sử dụng Amazon Cognito:** Tự phát hành và xác thực JWT (`HS256`) thông qua Lambda Authorizer; khóa ký JWT dự kiến lưu an toàn trong **SSM Parameter Store (`SecureString`) / Secrets Manager** khi triển khai đầy đủ.
+1. **Không sử dụng Amazon Cognito:** Tự phát hành và xác thực JWT (`HS256`) thông qua Lambda Authorizer; khóa ký JWT lưu an toàn trong **SSM Parameter Store (`SecureString`)**, tuyệt đối không đặt cố định trong mã nguồn.
 2. **Cô lập dữ liệu logic theo Tenant (Per-Tenant Data Isolation):** Cách ly dữ liệu ở tầng ứng dụng (mô hình Pool dùng chung bảng DynamoDB) bằng Partition Key bắt buộc `PK = TENANT#<tenant_id>` lấy từ Authorizer Context, kết hợp kiểm tra khớp `apiKeyId` để chặn truy cập chéo và giả mạo `tenant_id`.
 3. **Giới hạn theo gói dịch vụ (Plan-Based Usage Limits):** Cấu hình **API Gateway REST API v1 Usage Plans & API Keys** để kiểm tra `x-api-key` và giới hạn tốc độ (`FREE` vs `PRO`), kết hợp kiểm soát số bản ghi tối đa trong Lambda.
 4. **Đo lường & Báo cáo chi phí theo Tenant (Per-Tenant Cost Report):** Ghi Structured JSON Logs (`tenant_id`, `plan`, `duration_ms`, `dynamodb_rcu`, `dynamodb_wcu`) vào CloudWatch Logs và truy vấn qua CloudWatch Logs Insights.
@@ -57,43 +57,70 @@ export DEMO_TENANT_PASSWORD="<your-demo-password-min-8-chars>"
 python3 scripts/week2_seed.py --region us-east-1
 ```
 
-### Kiểm thử cục bộ & Kiểm thử endpoint thật trên AWS
+### Triển khai Tuần 3 bằng AWS CloudFormation IaC (`us-east-1`)
 ```bash
-# Kiểm thử đơn vị cục bộ (JWT, Authorizer, mô phỏng cách ly DynamoDB)
+# 1. Đóng gói Lambda lên S3, validate và deploy toàn bộ stack MultiTenantSaaS-CFN
+CREATE_DYNAMODB_TABLE=true bash scripts/deploy_stack.sh us-east-1
+
+# 2. Nạp 3 tenant mẫu vào bảng DynamoDB riêng của stack CloudFormation
+read -s -p "Demo password: " DEMO_TENANT_PASSWORD && echo && export DEMO_TENANT_PASSWORD
+python3 scripts/week2_seed.py --region us-east-1 --outputs-file /tmp/week3_cfn_outputs.json --table-name MultiTenantSaaS-CFN-Data
+
+# 3. Kiểm thử bảo mật cross-tenant & throttling 429 (đạt PASS=20, FAIL=0; <= 6 luồng)
+python3 scripts/week3_security_test.py --region us-east-1 | tee /tmp/week3_security_test.log
+
+# 4. Xuất Per-Tenant Cost Report từ CloudWatch Logs Insights
+python3 scripts/cost_report.py --region us-east-1 --hours 168 --out-md /tmp/cost-report.md --out-json /tmp/cost-report.json
+```
+
+### Kiểm thử cục bộ & Smoke test Tuần 2
+```bash
+# Kiểm thử đơn vị cục bộ (JWT, Authorizer, mô phỏng cách ly, CloudFormation JSON, Cost Report)
 python3 -m unittest discover -s tests -v
 
-# Kiểm thử live API trên AWS (đạt PASS=17 | FAIL=0)
+# Kiểm thử smoke test cho stack Tuần 2 (đạt PASS=17, FAIL=0)
 export DEMO_TENANT_PASSWORD="<your-demo-password-min-8-chars>"
 python3 scripts/week2_smoke_test.py --region us-east-1
 ```
 
 ### Dọn dẹp tài nguyên sau buổi thực hành (Cleanup)
-*(Xóa sạch toàn bộ phiên bản object + delete markers trong S3 bucket đã bật Versioning, xóa S3 Bucket và bảng DynamoDB để tránh phát sinh chi phí)*:
+*(Xóa stack CloudFormation Tuần 3 và/hoặc dọn sạch S3 bucket + bảng DynamoDB Tuần 1 để tránh phát sinh chi phí)*:
 ```bash
-chmod +x scripts/week1_cleanup.sh
-./scripts/week1_cleanup.sh us-east-1
+# Xóa toàn bộ tài nguyên do CloudFormation quản lý (API GW, Lambdas, Dashboard, Alarms, CFN DynamoDB table)
+aws cloudformation delete-stack --stack-name MultiTenantSaaS-CFN --region us-east-1
+aws cloudformation wait stack-delete-complete --stack-name MultiTenantSaaS-CFN --region us-east-1
+
+# Xóa S3 (gồm Versions/DeleteMarkers) và bảng DynamoDB nền tảng Tuần 1 khi nghiệm thu cuối đợt
+bash scripts/week1_cleanup.sh us-east-1
 ```
 
 ---
 
-## 5. Cấu trúc thư mục (Cập nhật Tuần 2)
+## 5. Cấu trúc thư mục (Cập nhật Tuần 3)
 ```text
 cloud-multitenant-saas/
 ├── docs/
 │   ├── architecture.md          # Nghiên cứu dịch vụ, thiết kế DynamoDB, JWT, bảo mật & Cost Model
-│   ├── architecture-diagram.png # Sơ đồ kiến trúc tổng thể hệ thống
+│   ├── architecture-diagram.png # Sơ đồ kiến trúc thực tế (CloudFormation, SSM, CloudWatch)
 │   ├── worklog-week1.md         # Nhật ký công việc & khai báo AI Tuần 1 (Markdown)
-│   └── worklog-week2.md         # Nhật ký công việc & khai báo AI Tuần 2 (Markdown)
+│   ├── worklog-week2.md         # Nhật ký công việc & khai báo AI Tuần 2 (Markdown)
+│   └── worklog-week3.md         # Nhật ký công việc & khai báo AI Tuần 3 (Markdown)
 ├── evidence/
 │   ├── week1/                   # Ảnh chụp minh chứng hạ tầng nền tảng Tuần 1
-│   └── week2/                   # 11 ảnh chụp triển khai & smoke test Tuần 2
+│   ├── week2/                   # 11 ảnh chụp triển khai & smoke test Tuần 2
+│   └── week3/                   # 10 ảnh CloudFormation, security test, CloudWatch & file cost report
+├── infra/
+│   └── template.yaml            # CloudFormation IaC (API GW, Lambdas, DynamoDB, Dashboard, Alarms)
 ├── scripts/
 │   ├── week1_setup.sh           # Khởi tạo S3, DynamoDB, Tags
 │   ├── week1_verify.sh          # Kiểm tra tự động cấu hình Tuần 1 (PASS=9)
 │   ├── week1_cleanup.sh         # Dọn dẹp sạch S3 (Versions/DeleteMarkers) và DynamoDB
-│   ├── week2_deploy.sh          # Triển khai SSM JWT_SECRET, 3 Lambda, REST API v1, Usage Plans
+│   ├── week2_deploy.sh          # Triển khai CLI Tuần 2 (SSM, 3 Lambda, REST API v1, Usage Plans)
 │   ├── week2_seed.py            # Nạp 3 tenant mẫu và user PBKDF2-SHA256
-│   └── week2_smoke_test.py      # Kiểm thử live API endpoints (PASS=17)
+│   ├── week2_smoke_test.py      # Kiểm thử live API Tuần 2 (PASS=17)
+│   ├── deploy_stack.sh          # Đóng gói SHA256 lên S3, validate & deploy CloudFormation
+│   ├── week3_security_test.py   # Test cross-tenant, spoof, mismatch, quota & 429 (PASS=20)
+│   └── cost_report.py           # Truy vấn CloudWatch Logs Insights xuất Per-Tenant Cost Report
 ├── src/
 │   ├── shared/                  # jwt_utils.py, http_utils.py, ssm_utils.py
 │   ├── auth_service/            # Lambda cấp self-issued HS256 JWT (/health, /auth/login)
@@ -101,7 +128,10 @@ cloud-multitenant-saas/
 │   └── items_service/           # Lambda CRUD /items, /tenant/usage & cách ly PK
 ├── tests/
 │   ├── test_unit_jwt.py         # Unit test JWT, PBKDF2, HTTP & SSM cache
-│   └── test_unit_isolation.py   # Unit test Authorizer & mô phỏng cách ly tenant
+│   ├── test_unit_isolation.py   # Unit test Authorizer & mô phỏng cách ly tenant
+│   ├── test_cfn_template.py     # Kiểm tra cú pháp, Dashboard JSON & tuân thủ Lab cho CFN
+│   ├── test_security_cross_tenant.py # Test tấn công chéo tenant & giả mạo token
+│   └── test_cost_report.py      # Test công thức chi phí & bảng Markdown cost_report.py
 ├── .gitattributes
 ├── .gitignore
 └── README.md
