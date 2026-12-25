@@ -56,18 +56,31 @@ def check_required_tags(actual_tags: dict[str, str], required: dict[str, str] | 
     return problems
 
 
-def detect_stack_drift(cfn: Any, stack_name: str, timeout_seconds: int = 90) -> tuple[str, int]:
-    """Start CloudFormation stack drift detection and wait for completion."""
+def detect_stack_drift(
+    cfn: Any,
+    stack_name: str,
+    timeout_seconds: int = 90,
+) -> tuple[str, int, list[str]]:
+    """Start CloudFormation stack drift detection and return (status, count, drifted_ids)."""
     detection_id = cfn.detect_stack_drift(StackName=stack_name)["StackDriftDetectionId"]
     deadline = time.time() + timeout_seconds
     while time.time() < deadline:
         status = cfn.describe_stack_drift_detection_status(StackDriftDetectionId=detection_id)
         det_state = status.get("DetectionStatus")
         if det_state in ("DETECTION_COMPLETE", "DETECTION_FAILED"):
-            return (
-                str(status.get("StackDriftStatus", "UNKNOWN")),
-                int(status.get("DriftedStackResourceCount", 0)),
-            )
+            drift_status = str(status.get("StackDriftStatus", "UNKNOWN"))
+            drifted_count = int(status.get("DriftedStackResourceCount", 0))
+            drifted_ids: list[str] = []
+            if drifted_count > 0:
+                drifts = cfn.describe_stack_resource_drifts(
+                    StackName=stack_name,
+                    StackResourceDriftStatusFilters=["MODIFIED", "DELETED"],
+                ).get("StackResourceDrifts", [])
+                drifted_ids = [
+                    f"{d.get('LogicalResourceId')}({d.get('StackResourceDriftStatus')})"
+                    for d in drifts
+                ]
+            return drift_status, drifted_count, drifted_ids
         time.sleep(2.0)
     raise TimeoutError(f"Stack drift detection timed out after {timeout_seconds}s")
 
@@ -172,11 +185,14 @@ def main() -> int:
         f"status={stack_status}",
     )
 
-    drift_status, drifted_count = detect_stack_drift(cfn, args.stack_name)
+    drift_status, drifted_count, drifted_ids = detect_stack_drift(cfn, args.stack_name)
+    drift_detail = f"drift={drift_status}, drifted_resources={drifted_count}"
+    if drifted_ids:
+        drift_detail += f", resources={drifted_ids}"
     check(
         "CloudFormation stack drift check completed",
         drift_status == "IN_SYNC" and drifted_count == 0,
-        f"drift={drift_status}, drifted_resources={drifted_count}",
+        drift_detail,
     )
 
     tag_issues = audit_stack_tags(args.region, account_id, outputs)
@@ -226,6 +242,14 @@ def main() -> int:
 
     acme_headers = {"Authorization": f"Bearer {acme_token}", "x-api-key": acme_key}
     beta_headers = {"Authorization": f"Bearer {beta_token}", "x-api-key": beta_key}
+
+    # Clear any leftover temporary demo items so acme stays below FREE quota (max_items=5)
+    c_list, existing_acme = http_paced("GET", f"{api_url}/items", headers=acme_headers)
+    if c_list == 200 and existing_acme.get("count", 0) >= 5:
+        for old_item in existing_acme.get("items", []):
+            if str(old_item.get("title", "")).startswith(("Week4 E2E Demo", "Quota Test")):
+                time.sleep(0.55)
+                http_paced("DELETE", f"{api_url}/items/{old_item['item_id']}", headers=acme_headers)
 
     # CRUD lifecycle for acme
     c, created = http_paced(
@@ -283,11 +307,12 @@ def main() -> int:
     print("\n--- [3/3] CloudWatch Alarms & Per-Tenant Cost Report ---")
     cw = boto3.client("cloudwatch", region_name=args.region)
     alarms = cw.describe_alarms(AlarmNamePrefix=f"{args.stack_name}-").get("MetricAlarms", [])
+    alarm_states = [f"{a['AlarmName']}={a.get('StateValue')}" for a in alarms]
     ok_alarms = [a["AlarmName"] for a in alarms if a.get("StateValue") == "OK"]
     check(
         "All 3 CloudWatch Alarms are in OK state",
         len(alarms) >= 3 and len(ok_alarms) == len(alarms),
-        f"ok={len(ok_alarms)}/{len(alarms)}",
+        f"ok={len(ok_alarms)}/{len(alarms)} ({', '.join(alarm_states)})",
     )
 
     if not args.skip_cost_report:
