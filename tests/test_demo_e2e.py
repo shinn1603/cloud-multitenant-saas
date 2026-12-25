@@ -65,6 +65,13 @@ class DemoE2EHelperTests(unittest.TestCase):
         self.assertNotRegex(text, r"AKIA[0-9A-Z]{16}")
         self.assertNotIn("TenantDemo#2026", text)
 
+    def test_web_demo_ui_is_safe_and_respects_concurrency_limit(self) -> None:
+        web_html = (SCRIPTS_DIR.parent / "web" / "index.html").read_text(encoding="utf-8")
+        self.assertNotIn("innerHTML", web_html, "Use textContent/DOM nodes to prevent XSS")
+        self.assertNotIn("localStorage", web_html, "Do not persist secrets/tokens in localStorage")
+        self.assertNotIn("TenantDemo#2026", web_html)
+        self.assertIn("MAX_BURST_CONCURRENCY = 5", web_html)
+
 
 if __name__ == "__main__":
     unittest.main()

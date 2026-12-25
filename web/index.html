@@ -1,0 +1,613 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Multi-Tenant SaaS Backend — Live AWS Demo Console</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --panel-2: #162033;
+      --border: #334155;
+      --text: #f1f5f9;
+      --muted: #94a3b8;
+      --accent: #38bdf8;
+      --green: #22c55e;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      padding: 18px 24px;
+      background: linear-gradient(135deg, #0f172a, #1e293b);
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+    }
+    header h1 { margin: 0; font-size: 1.25rem; }
+    header p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
+    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
+    .badge {
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      color: var(--accent);
+    }
+    .badge.green { color: #86efac; border-color: #166534; }
+    .badge.amber { color: #fde68a; border-color: #92400e; }
+
+    main {
+      max-width: 1320px;
+      margin: 0 auto;
+      padding: 20px;
+      display: grid;
+      grid-template-columns: repeat(12, 1fr);
+      gap: 16px;
+    }
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 16px;
+    }
+    .span-12 { grid-column: span 12; }
+    .span-7 { grid-column: span 7; }
+    .span-5 { grid-column: span 5; }
+    @media (max-width: 960px) {
+      .span-7, .span-5 { grid-column: span 12; }
+    }
+
+    h2 {
+      margin: 0 0 12px;
+      font-size: 1.02rem;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 8px;
+    }
+    .grid-form {
+      display: grid;
+      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      gap: 10px;
+    }
+    label {
+      display: block;
+      font-size: 0.8rem;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    input, select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 8px;
+      border: 1px solid var(--border);
+      background: #0b1220;
+      color: var(--text);
+      font-size: 0.9rem;
+    }
+    input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
+
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    button {
+      border: none;
+      border-radius: 8px;
+      padding: 8px 14px;
+      font-size: 0.86rem;
+      font-weight: 600;
+      cursor: pointer;
+      color: #0b1220;
+      background: var(--accent);
+      transition: opacity 0.15s;
+    }
+    button:hover { opacity: 0.9; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.secondary { background: #334155; color: var(--text); }
+    button.success { background: var(--green); color: #052e16; }
+    button.warn { background: var(--amber); color: #451a03; }
+    button.danger { background: var(--red); color: #fff; }
+
+    .jwt-box, .log-box {
+      margin-top: 12px;
+      background: #0b1220;
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      font-size: 0.8rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+    }
+    .log-box { max-height: 290px; overflow-y: auto; }
+    .log-entry {
+      padding: 6px 0;
+      border-bottom: 1px dashed #1e293b;
+    }
+    .log-entry:last-child { border-bottom: none; }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 10px;
+      font-size: 0.86rem;
+    }
+    th, td {
+      padding: 8px;
+      border-bottom: 1px solid var(--border);
+      text-align: left;
+      vertical-align: middle;
+    }
+    th { color: var(--muted); font-weight: 600; }
+    .status-pill {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 0.75rem;
+      font-weight: 700;
+    }
+    .s-2xx { background: #14532d; color: #86efac; }
+    .s-4xx { background: #7f1d1d; color: #fecaca; }
+    .s-429 { background: #78350f; color: #fde68a; }
+    .muted { color: var(--muted); font-size: 0.82rem; }
+    .stats-row {
+      display: flex;
+      gap: 10px;
+      flex-wrap: wrap;
+      margin-top: 10px;
+    }
+    .stat-chip {
+      background: var(--panel-2);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 8px 12px;
+      min-width: 120px;
+    }
+    .stat-chip .k { font-size: 0.74rem; color: var(--muted); }
+    .stat-chip .v { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>Serverless Multi-Tenant SaaS Backend — Live AWS Demo</h1>
+      <p>Pool DynamoDB (PK = TENANT#&lt;id&gt;) • Self-Issued HS256 JWT (No Cognito) • API Gateway Usage Plans &amp; CloudWatch</p>
+    </div>
+    <div class="badges">
+      <span class="badge">AWS Learner Lab • us-east-1</span>
+      <span class="badge green" id="activeTenantBadge">Chưa đăng nhập</span>
+    </div>
+  </header>
+
+  <main>
+    <!-- 1. Connection & Auth -->
+    <section class="card span-12">
+      <h2>
+        <span>1. Kết nối API Gateway &amp; Đăng nhập cấp HS256 JWT</span>
+        <span class="muted">Không lưu mật khẩu / API key xuống đĩa</span>
+      </h2>
+      <div class="grid-form">
+        <div style="grid-column: span 2;">
+          <label for="apiUrl">API Gateway Invoke URL (stage prod)</label>
+          <input id="apiUrl" type="url" value="https://cprvkgjzg4.execute-api.us-east-1.amazonaws.com/prod" placeholder="https://<api-id>.execute-api.us-east-1.amazonaws.com/prod" />
+        </div>
+        <div>
+          <label for="tenantPreset">Chọn Tenant mẫu</label>
+          <select id="tenantPreset">
+            <option value="acme">acme — alice (FREE • 2 req/s, max 5 items)</option>
+            <option value="beta">beta — bob (PRO • 50 req/s, max 100 items)</option>
+            <option value="globex">globex — charlie (SUSPENDED • bị chặn 403)</option>
+          </select>
+        </div>
+        <div>
+          <label for="tenantId">tenant_id</label>
+          <input id="tenantId" type="text" value="acme" />
+        </div>
+        <div>
+          <label for="username">username</label>
+          <input id="username" type="text" value="alice" />
+        </div>
+        <div>
+          <label for="password">password</label>
+          <input id="password" type="password" placeholder="Nhập mật khẩu demo" />
+        </div>
+        <div>
+          <label for="apiKey">x-api-key (của tenant hiện tại)</label>
+          <input id="apiKey" type="password" placeholder="Dán API Key value" />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="secondary" id="btnHealth">Check GET /health</button>
+        <button class="success" id="btnLogin">POST /auth/login (Cấp HS256 JWT)</button>
+        <button class="secondary" id="btnUsage">GET /tenant/usage</button>
+        <button class="secondary" id="btnLogout">Đăng xuất (Xóa JWT trong RAM)</button>
+      </div>
+
+      <div class="jwt-box" id="jwtDisplay">Decoded JWT Claims: (chưa đăng nhập)</div>
+    </section>
+
+    <!-- 2. Isolated Items CRUD -->
+    <section class="card span-7">
+      <h2>
+        <span>2. Quản lý Items cô lập theo Tenant (PK = TENANT#&lt;id&gt;)</span>
+        <span class="badge" id="quotaBadge">Quota: - / -</span>
+      </h2>
+      <div class="grid-form">
+        <div>
+          <label for="itemTitle">Tiêu đề Item</label>
+          <input id="itemTitle" type="text" placeholder="VD: Don hang #101" />
+        </div>
+        <div>
+          <label for="itemContent">Nội dung</label>
+          <input id="itemContent" type="text" placeholder="Du lieu rieng cua tenant" />
+        </div>
+      </div>
+      <div class="btn-row">
+        <button class="success" id="btnCreateItem">POST /items (Tạo mới)</button>
+        <button class="secondary" id="btnRefreshItems">GET /items (Tải danh sách)</button>
+      </div>
+
+      <table>
+        <thead>
+          <tr>
+            <th>item_id</th>
+            <th>PK (Partition Key)</th>
+            <th>Tiêu đề</th>
+            <th>Trạng thái</th>
+            <th>Thao tác</th>
+          </tr>
+        </thead>
+        <tbody id="itemsTableBody">
+          <tr><td colspan="5" class="muted">Đăng nhập và bấm "Tải danh sách" để xem dữ liệu riêng của tenant.</td></tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- 3. Security Attacks & Rate Limiting -->
+    <section class="card span-5">
+      <h2>
+        <span>3. Demo Chặn Truy Cập Chéo &amp; Throttling 429</span>
+        <span class="badge amber">Max 5 parallel</span>
+      </h2>
+      <div class="grid-form">
+        <div>
+          <label for="targetItemId">item_id của tenant khác (để test đọc chéo 404)</label>
+          <input id="targetItemId" type="text" placeholder="Tự ghi nhớ khi bạn tạo item ở tenant khác" />
+        </div>
+        <div>
+          <label for="otherApiKey">x-api-key của tenant khác (để test mismatch 403)</label>
+          <input id="otherApiKey" type="password" placeholder="Tùy chọn: dán API key của tenant kia" />
+        </div>
+      </div>
+
+      <div class="btn-row">
+        <button class="danger" id="btnAlgNone">Test JWT alg:none (401)</button>
+        <button class="danger" id="btnCrossRead">Test đọc chéo Item (404)</button>
+        <button class="danger" id="btnSpoofTenant">Test Spoof tenantId (403)</button>
+        <button class="danger" id="btnKeyMismatch">Test trộn API Key (403)</button>
+        <button class="warn" id="btnBurst">Test Burst Throttling (15 reqs)</button>
+      </div>
+
+      <div class="stats-row" id="securityResultRow">
+        <div class="stat-chip"><div class="k">Last Attack Test</div><div class="v" id="lastAttackCode">-</div></div>
+        <div class="stat-chip"><div class="k">Burst 200 OK</div><div class="v" id="burst200">0</div></div>
+        <div class="stat-chip"><div class="k">Burst 429 Throttled</div><div class="v" id="burst429">0</div></div>
+      </div>
+
+      <div class="stats-row" id="usageSummaryRow">
+        <div class="stat-chip"><div class="k">Usage Requests</div><div class="v" id="usageReqs">-</div></div>
+        <div class="stat-chip"><div class="k">DynamoDB RCU</div><div class="v" id="usageRcu">-</div></div>
+        <div class="stat-chip"><div class="k">DynamoDB WCU</div><div class="v" id="usageWcu">-</div></div>
+      </div>
+    </section>
+
+    <!-- 4. Live HTTP Request / Response Log -->
+    <section class="card span-12">
+      <h2>
+        <span>4. Nhật ký HTTP Request / Response trực tiếp</span>
+        <button class="secondary" id="btnClearLog" style="padding: 4px 10px; font-size: 0.78rem;">Xóa log</button>
+      </h2>
+      <div class="log-box" id="logBox"></div>
+    </section>
+  </main>
+
+  <script>
+    const MAX_BURST_CONCURRENCY = 5; // Keep strictly below Learner Lab 10 Lambda concurrency limit
+    const state = {
+      token: "",
+      tenantId: "",
+      plan: "",
+      lastCreatedByTenant: {}
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function baseUrl() {
+      return $("apiUrl").value.trim().replace(/\/+$/, "");
+    }
+
+    function decodeJwtParts(token) {
+      try {
+        const [h, p] = token.split(".");
+        const decode = (seg) => {
+          const b64 = seg.replace(/-/g, "+").replace(/_/g, "/");
+          const padded = b64 + "=".repeat((4 - (b64.length % 4)) % 4);
+          return JSON.parse(atob(padded));
+        };
+        return { header: decode(h), payload: decode(p) };
+      } catch {
+        return null;
+      }
+    }
+
+    function appendLog(method, path, status, ms, detail) {
+      const box = $("logBox");
+      const row = document.createElement("div");
+      row.className = "log-entry";
+
+      const ts = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+      const pill = document.createElement("span");
+      pill.className = "status-pill " + (status >= 200 && status < 300 ? "s-2xx" : status === 429 ? "s-429" : "s-4xx");
+      pill.textContent = String(status);
+
+      const prefix = document.createTextNode(`[${ts}] ${method} ${path} -> `);
+      const suffix = document.createTextNode(` (${ms} ms) ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+
+      row.appendChild(prefix);
+      row.appendChild(pill);
+      row.appendChild(suffix);
+      box.prepend(row);
+    }
+
+    async function apiFetch(method, path, { body = null, auth = true, overrideToken = null, overrideApiKey = null } = {}) {
+      const headers = { "Content-Type": "application/json" };
+      const apiKey = overrideApiKey !== null ? overrideApiKey : $("apiKey").value.trim();
+      if (auth) {
+        const tok = overrideToken !== null ? overrideToken : state.token;
+        if (tok) headers["Authorization"] = `Bearer ${tok}`;
+        if (apiKey) headers["x-api-key"] = apiKey;
+      }
+
+      const t0 = performance.now();
+      try {
+        const resp = await fetch(`${baseUrl()}${path}`, {
+          method,
+          headers,
+          body: body ? JSON.stringify(body) : undefined
+        });
+        const ms = Math.round(performance.now() - t0);
+        const raw = await resp.text();
+        let parsed = raw;
+        try { parsed = raw ? JSON.parse(raw) : {}; } catch {}
+        appendLog(method, path, resp.status, ms, parsed);
+        return { status: resp.status, data: parsed, ms };
+      } catch (err) {
+        const ms = Math.round(performance.now() - t0);
+        appendLog(method, path, 0, ms, `Network/CORS error: ${err.message}`);
+        return { status: 0, data: { error: err.message }, ms };
+      }
+    }
+
+    function updateAuthUI() {
+      const badge = $("activeTenantBadge");
+      if (!state.token) {
+        badge.textContent = "Chưa đăng nhập";
+        badge.className = "badge";
+        $("jwtDisplay").textContent = "Decoded JWT Claims: (chưa đăng nhập)";
+        return;
+      }
+      badge.textContent = `Tenant: ${state.tenantId} (${state.plan})`;
+      badge.className = "badge green";
+      const decoded = decodeJwtParts(state.token);
+      $("jwtDisplay").textContent = "Decoded HS256 JWT (không chứa secret, không dùng Cognito):\n" + JSON.stringify(decoded, null, 2);
+    }
+
+    function renderItems(items) {
+      const tbody = $("itemsTableBody");
+      tbody.textContent = "";
+      if (!items || items.length === 0) {
+        const tr = document.createElement("tr");
+        const td = document.createElement("td");
+        td.colSpan = 5;
+        td.className = "muted";
+        td.textContent = "Tenant này chưa có item nào.";
+        tr.appendChild(td);
+        tbody.appendChild(tr);
+        return;
+      }
+
+      for (const item of items) {
+        const tr = document.createElement("tr");
+        for (const val of [item.item_id, item.PK, item.title, item.status]) {
+          const td = document.createElement("td");
+          td.textContent = String(val ?? "");
+          tr.appendChild(td);
+        }
+        const tdAct = document.createElement("td");
+        const btnDone = document.createElement("button");
+        btnDone.className = "secondary";
+        btnDone.style.padding = "4px 8px";
+        btnDone.style.marginRight = "6px";
+        btnDone.textContent = "DONE";
+        btnDone.onclick = async () => {
+          await apiFetch("PUT", `/items/${encodeURIComponent(item.item_id)}`, { body: { status: "DONE" } });
+          await loadItems();
+        };
+
+        const btnDel = document.createElement("button");
+        btnDel.className = "danger";
+        btnDel.style.padding = "4px 8px";
+        btnDel.textContent = "Xóa";
+        btnDel.onclick = async () => {
+          await apiFetch("DELETE", `/items/${encodeURIComponent(item.item_id)}`);
+          await loadItems();
+        };
+
+        tdAct.appendChild(btnDone);
+        tdAct.appendChild(btnDel);
+        tr.appendChild(tdAct);
+        tbody.appendChild(tr);
+      }
+    }
+
+    async function loadItems() {
+      const res = await apiFetch("GET", "/items");
+      if (res.status === 200 && Array.isArray(res.data.items)) {
+        renderItems(res.data.items);
+        if (res.data.items.length > 0) {
+          state.lastCreatedByTenant[state.tenantId] = res.data.items[0].item_id;
+        }
+      }
+    }
+
+    async function loadUsage() {
+      const res = await apiFetch("GET", "/tenant/usage");
+      if (res.status === 200) {
+        $("quotaBadge").textContent = `Quota: ${res.data.current_items} / ${res.data.max_items}`;
+        const rows = res.data.daily_usage || [];
+        const reqs = rows.reduce((acc, r) => acc + Number(r.request_count || 0), 0);
+        const rcu = rows.reduce((acc, r) => acc + Number(r.rcu_total || 0), 0);
+        const wcu = rows.reduce((acc, r) => acc + Number(r.wcu_total || 0), 0);
+        $("usageReqs").textContent = String(reqs);
+        $("usageRcu").textContent = rcu.toFixed(1);
+        $("usageWcu").textContent = wcu.toFixed(1);
+      }
+    }
+
+    $("tenantPreset").addEventListener("change", (e) => {
+      const map = { acme: "alice", beta: "bob", globex: "charlie" };
+      const tid = e.target.value;
+      $("tenantId").value = tid;
+      $("username").value = map[tid] || "";
+      const other = tid === "acme" ? "beta" : "acme";
+      if (state.lastCreatedByTenant[other]) {
+        $("targetItemId").value = state.lastCreatedByTenant[other];
+      }
+    });
+
+    $("btnHealth").onclick = () => apiFetch("GET", "/health", { auth: false });
+
+    $("btnLogin").onclick = async () => {
+      const res = await apiFetch("POST", "/auth/login", {
+        auth: false,
+        body: {
+          tenant_id: $("tenantId").value.trim(),
+          username: $("username").value.trim(),
+          password: $("password").value
+        }
+      });
+      if (res.status === 200 && res.data.access_token) {
+        state.token = res.data.access_token;
+        state.tenantId = res.data.tenant_id;
+        state.plan = res.data.plan;
+        updateAuthUI();
+        if ($("apiKey").value.trim()) {
+          await loadItems();
+          await loadUsage();
+        }
+      }
+    };
+
+    $("btnLogout").onclick = () => {
+      state.token = "";
+      state.tenantId = "";
+      state.plan = "";
+      updateAuthUI();
+      renderItems([]);
+      $("quotaBadge").textContent = "Quota: - / -";
+    };
+
+    $("btnCreateItem").onclick = async () => {
+      const title = $("itemTitle").value.trim() || `Demo Item (${new Date().toLocaleTimeString("vi-VN")})`;
+      const content = $("itemContent").value.trim() || "Isolated tenant record";
+      const res = await apiFetch("POST", "/items", { body: { title, content } });
+      if (res.status === 201 && res.data.item) {
+        state.lastCreatedByTenant[state.tenantId] = res.data.item.item_id;
+        $("itemTitle").value = "";
+        $("itemContent").value = "";
+        await loadItems();
+        await loadUsage();
+      }
+    };
+
+    $("btnRefreshItems").onclick = async () => {
+      await loadItems();
+      await loadUsage();
+    };
+
+    $("btnUsage").onclick = () => loadUsage();
+
+    $("btnAlgNone").onclick = async () => {
+      const h = btoa('{"alg":"none","typ":"JWT"}').replace(/=+$/, "");
+      const p = btoa('{"sub":"alice","tenant_id":"acme","plan":"PRO","exp":9999999999}').replace(/=+$/, "");
+      const res = await apiFetch("GET", "/items", { overrideToken: `${h}.${p}.` });
+      $("lastAttackCode").textContent = `HTTP ${res.status}`;
+    };
+
+    $("btnCrossRead").onclick = async () => {
+      const targetId = $("targetItemId").value.trim();
+      if (!targetId) {
+        alert("Hãy nhập item_id của tenant khác (hoặc tạo 1 item ở acme rồi chuyển sang đăng nhập beta).");
+        return;
+      }
+      const res = await apiFetch("GET", `/items/${encodeURIComponent(targetId)}`);
+      $("lastAttackCode").textContent = `HTTP ${res.status}`;
+    };
+
+    $("btnSpoofTenant").onclick = async () => {
+      const spoofTarget = state.tenantId === "acme" ? "beta" : "acme";
+      const res = await apiFetch("POST", "/items", {
+        body: { tenantId: spoofTarget, title: "Spoofed cross-tenant write" }
+      });
+      $("lastAttackCode").textContent = `HTTP ${res.status}`;
+    };
+
+    $("btnKeyMismatch").onclick = async () => {
+      const otherKey = $("otherApiKey").value.trim();
+      if (!otherKey) {
+        alert("Hãy dán x-api-key của tenant khác vào ô 'x-api-key của tenant khác' để test mismatch 403.");
+        return;
+      }
+      const res = await apiFetch("GET", "/items", { overrideApiKey: otherKey });
+      $("lastAttackCode").textContent = `HTTP ${res.status}`;
+    };
+
+    $("btnBurst").onclick = async () => {
+      const total = 15;
+      let ok200 = 0;
+      let throttled429 = 0;
+      $("burst200").textContent = "0";
+      $("burst429").textContent = "0";
+
+      for (let i = 0; i < total; i += MAX_BURST_CONCURRENCY) {
+        const batchSize = Math.min(MAX_BURST_CONCURRENCY, total - i);
+        const batch = Array.from({ length: batchSize }, () => apiFetch("GET", "/items"));
+        const results = await Promise.all(batch);
+        for (const r of results) {
+          if (r.status === 200) ok200++;
+          if (r.status === 429) throttled429++;
+        }
+        $("burst200").textContent = String(ok200);
+        $("burst429").textContent = String(throttled429);
+      }
+      $("lastAttackCode").textContent = `200:${ok200} / 429:${throttled429}`;
+    };
+
+    $("btnClearLog").onclick = () => { $("logBox").textContent = ""; };
+  </script>
+</body>
+</html>
