@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import json
 import os
 import sys
 from datetime import datetime, timedelta, timezone
@@ -25,7 +24,7 @@ def aggregate_ce_by_service(ce_response: dict[str, Any]) -> list[dict[str, Any]]
             service = str(group.get("Keys", ["Unknown"])[0])
             amount = float(group.get("Metrics", {}).get("UnblendedCost", {}).get("Amount", "0") or 0.0)
             totals[service] = totals.get(service, 0.0) + amount
-    rows = [{"service": svc, "usd": round(cost, 6)} for svc, cost in totals.items() if cost > 0.0]
+    rows = [{"service": svc, "usd": round(cost, 6)} for svc, cost in totals.items() if abs(cost) > 1e-9]
     return sorted(rows, key=lambda r: (-r["usd"], r["service"]))
 
 
