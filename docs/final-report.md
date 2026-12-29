@@ -9,10 +9,10 @@
 | **Nhóm đề tài** | Serverless (Phase 1 — Phiên bản chạy thực tế trên AWS Learner Lab) |
 | **Giảng viên hướng dẫn** | TS. Huỳnh Xuân Phụng |
 | **Sinh viên thực hiện** | Nguyễn Phước Thọ — MSSV: `24110343` (Nhóm 1 thành viên) |
-| **Thời gian thực hiện** | `01/12/2026 – 31/12/2026` (4 tuần, `36.0 giờ`) |
+| **Thời gian thực hiện** | `01/12/2026 – 29/12/2026` (4 tuần, `36.0 giờ`) |
 | **Môi trường AWS** | AWS Academy Learner Lab (`Account ID: 010516407829`, Region `us-east-1`, IAM `LabRole`) |
 | **Kho mã nguồn GitHub** | https://github.com/shinn1603/cloud-multitenant-saas |
-| **Video Demo (`<= 10 phút`)** | *(Cập nhật link sau buổi quay hoàn thiện 31/12/2026)* |
+| **Video Demo (`09:27`, `<= 10 phút`)** | https://drive.google.com/file/d/1D3JlJlMPqvmwXw3iC7SW4wsPlZEj15zl/view?usp=drive_link |
 
 ---
 
@@ -33,7 +33,7 @@ Trong mô hình phần mềm dạng dịch vụ (SaaS), nhiều khách hàng (te
 | 3 | Lambda Authorizer attaching tenant context (không Cognito, self-issued JWT) | `AuthFunction` tự ký HS256 JWT (stdlib Python, khóa ký lưu trong SSM `SecureString`); `AuthorizerFunction` verify JWT, kiểm tra `ACTIVE` từ DynamoDB và gắn `tenantId`, `plan`, `maxItems`, `expectedApiKeyId` vào context | `src/shared/jwt_utils.py`, `src/authorizer/handler.py`, `evidence/week2/07` |
 | 4 | Cross-tenant access tests (blocked) | Bộ test cục bộ (`test_security_cross_tenant.py`) và live AWS (`week3_security_test.py` `PASS=20, FAIL=0`; `demo_e2e.py` `PASS=19, FAIL=0`) kiểm chứng chặn `401`/`403`/`404` và `429` | `evidence/week3/04..05`, `evidence/week4/01` |
 | 5 | Per-tenant cost report | `scripts/cost_report.py` truy vấn CloudWatch Logs Insights (`TENANT_USAGE`), xuất bảng chi phí theo từng tenant khớp đối soát; kèm `scripts/cost_summary.py` đọc Cost Explorer API | `evidence/week3/07`, `evidence/week3/per-tenant-cost-report.md`, `evidence/week4/03` |
-| 6 | Hạ tầng IaC, Monitoring & Demo UI *(mở rộng)* | CloudFormation `infra/template.yaml` (`44` tài nguyên, `Stack Drift = IN_SYNC`), CloudWatch Dashboard `6` widget + `3` Alarms `OK`, giao diện tĩnh `web/index.html` | `evidence/week3/01..03`, `evidence/week3/08..10`, `web/index.html` |
+| 6 | Hạ tầng IaC, Monitoring & Demo UI *(mở rộng)* | CloudFormation `infra/template.yaml` (`48` tài nguyên: `44` tài nguyên lõi + `4` CloudWatch Dashboard/Alarms, `Stack Drift = IN_SYNC`), CloudWatch Dashboard `6` widget + `3` Alarms `OK`, giao diện tĩnh `web/index.html` | `evidence/week3/01..03`, `evidence/week3/08..10`, `web/index.html` |
 
 ---
 
@@ -73,8 +73,8 @@ Trong AWS Academy Learner Lab, tài khoản sinh viên **không có quyền tạ
 Hệ thống được phát triển tăng dần và kiểm chứng qua 4 tuần:
 - **Tuần 1 (Nền tảng):** Khởi tạo repo Git, thiết kế kiến trúc, triển khai `scripts/week1_setup.sh` (tạo S3 + DynamoDB idempotent), `scripts/week1_verify.sh` (`PASS=9, FAIL=0`) và `scripts/week1_cleanup.sh`.
 - **Tuần 2 (Lõi Backend):** Xây dựng thư viện dùng chung `src/shared/` (`jwt_utils.py`, `http_utils.py`, `ssm_utils.py`), 3 hàm Lambda (`auth_service`, `authorizer`, `items_service`), triển khai CLI qua `scripts/week2_deploy.sh` + `scripts/week2_seed.py` và chạy `scripts/week2_smoke_test.py` (`PASS=17, FAIL=0`).
-- **Tuần 3 (CloudFormation IaC, Bảo mật & Giám sát):** Chuyển toàn bộ tài nguyên sang `infra/template.yaml` (`44` tài nguyên trong stack `MultiTenantSaaS-CFN`, hỗ trợ `CreateDynamoDBTable=true` tạo bảng độc lập `MultiTenantSaaS-CFN-Data`), triển khai tự động qua `scripts/deploy_stack.sh` (đóng gói zip theo mã băm SHA256 lên S3, tự đảm bảo SSM `SecureString` trước khi gọi `cloudformation deploy`), chạy bộ kiểm thử tấn công chéo & `429` (`scripts/week3_security_test.py`, `PASS=20, FAIL=0`), thêm Dashboard/3 Alarms và `scripts/cost_report.py`.
-- **Tuần 4 (Hồi quy tổng thể, Chi phí, Demo UI & Dọn dẹp):** Xây dựng `scripts/demo_e2e.py` (tích hợp `detect-stack-drift`, kiểm tra Tag, luồng API E2E và Cost Report — đạt `PASS=19, FAIL=0`), giao diện tĩnh `web/index.html` mở trực tiếp trên trình duyệt gọi HTTPS vào API Gateway, `scripts/cost_summary.py` đối soát Cost Explorer và `scripts/week4_cleanup.sh` (có chế độ `--dry-run` và kiểm tra hậu dọn dẹp).
+- **Tuần 3 (CloudFormation IaC, Bảo mật & Giám sát):** Chuyển toàn bộ tài nguyên sang `infra/template.yaml` (`48` tài nguyên trong stack `MultiTenantSaaS-CFN` gồm `44` tài nguyên lõi và `4` tài nguyên CloudWatch Dashboard/Alarms, hỗ trợ `CreateDynamoDBTable=true` tạo bảng độc lập `MultiTenantSaaS-CFN-Data`), triển khai tự động qua `scripts/deploy_stack.sh` (đóng gói zip theo mã băm SHA256 lên S3, tự đảm bảo SSM `SecureString` trước khi gọi `cloudformation deploy`), chạy bộ kiểm thử tấn công chéo & `429` (`scripts/week3_security_test.py`, `PASS=20, FAIL=0`), thêm Dashboard/3 Alarms và `scripts/cost_report.py`.
+- **Tuần 4 (Hồi quy tổng thể, Chi phí, Demo UI, Video & Dọn dẹp):** Xây dựng `scripts/demo_e2e.py` (tích hợp `detect-stack-drift`, kiểm tra Tag, luồng API E2E và Cost Report — đạt `PASS=19, FAIL=0`), hoàn thiện giao diện tĩnh màu sáng `web/index.html` (pool 5 luồng burst liên tục, mở trực tiếp trên trình duyệt gọi HTTPS vào API Gateway), `scripts/cost_summary.py` đối soát Cost Explorer, quay Video Demo `09:27` và chạy thật `scripts/week4_cleanup.sh` xác nhận còn `0` tài nguyên dự án.
 
 ---
 
@@ -151,8 +151,8 @@ Trích xuất trực tiếp qua `scripts/cost_summary.py` (`ce:GetCostAndUsage`)
 
 ### 6.3 Tối ưu chi phí & Kế hoạch dọn dẹp tài nguyên
 - **Các tối ưu đã áp dụng:** Dùng DynamoDB On-Demand (`$0.000077`), cache `JWT_SECRET` trong RAM 300 giây giảm truy vấn SSM/KMS (`$0.000093`), đặt `RetentionInDays: 14` cho CloudWatch Log Groups, và không chạy bất kỳ EC2/NAT Gateway/RDS nào.
-- **Nhận xét quan trọng từ dữ liệu thực tế:** `99.89%` chi phí toàn đợt đến từ thành phần cố định của **CloudWatch** chứ không phải Lambda hay DynamoDB — điều này cho thấy việc chạy dọn dẹp sạch Dashboard/Alarms/Stack sau nghiệm thu là cần thiết để dừng hẳn chi phí duy trì.
-- **Dọn dẹp tài nguyên (`scripts/week4_cleanup.sh`):** Script hỗ trợ `--dry-run` (đã xác minh ngày `28/12` tại `evidence/week4/04-cleanup-dry-run.png` liệt kê đúng `1` CFN stack, `6` Lambda, `2` API, `2` bảng DynamoDB, `3` Alarms, `1` SSM parameter, `1` S3 bucket mà không chạm tài nguyên ngoài dự án). Lệnh xóa thật và ảnh xác nhận hậu dọn dẹp sẽ được thực thi ngay sau khi hoàn tất quay Video Demo ở Buổi 4 (`31/12/2026`).
+- **Nhận xét quan trọng từ dữ liệu thực tế:** `99.89%` chi phí toàn đợt đến từ thành phần cố định của **CloudWatch** chứ không phải Lambda hay DynamoDB. Thực tế đến cuối ngày `29/12/2026` (thời điểm quay xong Video Demo trước khi dọn dẹp), `scripts/cost_summary.py` ghi nhận tổng chi phí tăng nhẹ lên `$0.742904` (riêng `AmazonCloudWatch` là `$0.742214`, chiếm `99.91%`, tăng `~$0.10` cho thêm 1 ngày giữ Dashboard/Alarms chạy chờ quay) — khẳng định việc xóa sạch hạ tầng ngay sau nghiệm thu là cần thiết để dừng hoàn toàn chi phí duy trì.
+- **Kết quả dọn dẹp tài nguyên thực tế (`29/12/2026 17:42`):** Sau khi hoàn tất chế độ kiểm kê `--dry-run` (`evidence/week4/04-cleanup-dry-run.png`) và quay xong Video Demo, em đã thực thi `bash scripts/week4_cleanup.sh us-east-1` trên CloudShell. Kết quả kiểm tra hậu dọn dẹp đạt **`7/7` nhóm tài nguyên dự án về `0`** (`CFN Stack = 0`, `Lambdas = 0`, `APIs = 0`, `Tables = 0`, `Alarms = 0`, `SSM JWT Parameter = 0`, `S3 Artifact Bucket = 0`, minh chứng tại `evidence/week4/05-cleanup-cloudshell.png`), đồng thời xác minh trên AWS Console: CloudFormation chỉ còn duy nhất stack hệ thống của AWS Academy (`evidence/week4/06-post-cleanup-cfn.png`) và DynamoDB Dashboard hiển thị `Table count = 0`, `Total table size = 0 B`, `Alarms = 0` (`evidence/week4/07-post-cleanup-dynamodb.png`).
 
 ---
 
@@ -197,8 +197,8 @@ Dựa trên nền tảng Phase 1 (`infra/template.yaml` và `src/` tái sử d�
 |---|---|---|---:|---|
 | **Tuần 1** | `01/12 – 11/12` | Nghiên cứu dịch vụ, thiết kế kiến trúc, dựng S3/DynamoDB nền tảng, script kiểm tra `PASS=9` và chuẩn hóa Markdown. | 9.0 | [worklog-week1.md](worklog-week1.md) |
 | **Tuần 2** | `11/12 – 17/12` | Xây dựng `src/shared/`, 3 Lambda handlers, triển khai API Gateway REST v1 + Usage Plans + SSM `SecureString`, live smoke test `PASS=17`. | 9.0 | [worklog-week2.md](worklog-week2.md) |
-| **Tuần 3** | `18/12 – 24/12` | Chuyển toàn bộ hạ tầng sang CloudFormation IaC (`44` tài nguyên), test cross-tenant & `429` (`PASS=20`), CloudWatch Dashboard/3 Alarms và Per-Tenant Cost Report. | 9.0 | [worklog-week3.md](worklog-week3.md) |
-| **Tuần 4** | `25/12 – 31/12` | E2E regression & drift (`PASS=19`), giao diện `web/index.html`, đối soát Cost Explorer (`$0.64`), `week4_cleanup.sh`, báo cáo tổng kết & Video Demo. | 9.0 | [worklog-week4.md](worklog-week4.md) |
+| **Tuần 3** | `18/12 – 24/12` | Chuyển toàn bộ hạ tầng sang CloudFormation IaC (`48` tài nguyên gồm `44` lõi + `4` CloudWatch), test cross-tenant & `429` (`PASS=20`), CloudWatch Dashboard/3 Alarms và Per-Tenant Cost Report. | 9.0 | [worklog-week3.md](worklog-week3.md) |
+| **Tuần 4** | `25/12 – 29/12` | E2E regression & drift (`PASS=19`), giao diện `web/index.html` màu sáng, đối soát Cost Explorer (`$0.64–$0.74`), Video Demo (`09:27`), chạy thật `week4_cleanup.sh` (`0` tài nguyên còn lại) & báo cáo tổng kết. | 9.0 | [worklog-week4.md](worklog-week4.md) |
 | **Tổng** | **4 tuần** | **Hoàn thành đầy đủ Phase 1 theo yêu cầu đề tài & Rubric** | **36.0** | **Đạt >= 32.0 giờ cá nhân** |
 
 ### 9.2 Tổng hợp khai báo sử dụng công cụ AI (Appendix B)
@@ -206,7 +206,7 @@ Trong suốt 4 tuần, em sử dụng **Antigravity (Google Gemini)** để tra 
 - **Tuần 1:** Khung `week1_setup.sh` (`416c0c9`) -> tự kiểm tra, bổ sung Region/`LabRole`/idempotency/S3 hardening (`49f9167`, `51d4f7f`) và viết `week1_cleanup.sh` (`fece443`).
 - **Tuần 2:** Khung `src/shared/`, 3 Lambda handlers, `week2_deploy.sh`, `week2_smoke_test.py` (`3585d60`, `8e7ea98`, `84567d7`, `d8d116c`) -> tự sửa edge-case JWT/SSM (`7553306`), `Decimal`/Stage ARN/spoof check (`0c2ae37`), `lambda wait`/CORS (`24c9681`), auto-discovery (`09bc2b4`) và gỡ default password (`be74b8a`).
 - **Tuần 3:** Khung `infra/template.yaml`, bộ test bảo mật, CloudWatch & `cost_report.py` (`27f745f`, `f2f71f0`, `246dff2`) -> tự bổ sung CORS/SSE/preflight (`f85d26d`), chặn `tenantId`/`PK` spoof & fail-closed (`eaa8cab`), tách chi phí `4XX`/cost breakdown (`b75567f`) và chạy thực tế đạt `PASS=20`, `29/29` unit test.
-- **Tuần 4:** Khung `demo_e2e.py`, `web/index.html`, `week4_cleanup.sh`, `cost_summary.py` và dàn ý báo cáo (`85b9bef`, `feaa538`, `efa81ff`) -> tự bổ sung chẩn đoán drift chi tiết (`a137a4c`), chế độ `--dry-run`/kiểm tra hậu dọn dẹp (`7b48cef`), `37/37` unit test và đối chiếu toàn bộ số liệu Cost Explorer (`$0.640247`).
+- **Tuần 4:** Khung `demo_e2e.py`, `web/index.html`, `week4_cleanup.sh`, `cost_summary.py` và dàn ý báo cáo (`85b9bef`, `feaa538`, `efa81ff`, `36f68d0`) -> tự bổ sung chẩn đoán drift chi tiết (`a137a4c`), chế độ `--dry-run`/kiểm tra hậu dọn dẹp (`7b48cef`), `37/37` unit test (`7333621`, `4fd9c0a`), đối chiếu Cost Explorer (`2e4133a`), tự quay Video Demo `09:27` trên hệ thống live và tự chạy `week4_cleanup.sh` xóa sạch toàn bộ tài nguyên (`0440461`).
 
 ### 9.3 Tài liệu tham khảo
 - [1] Amazon Web Services, *SaaS Architecture Fundamentals — Silo, Pool, and Bridge Models*, https://docs.aws.amazon.com/whitepapers/latest/saas-architecture-fundamentals/silo-pool-and-bridge-models.html

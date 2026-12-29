@@ -4,6 +4,7 @@
 - **Giảng viên hướng dẫn (GVHD):** TS. Huỳnh Xuân Phụng
 - **Thực hiện:** Nguyễn Phước Thọ — MSSV: `24110343` (Nhóm 1 thành viên)
 - **GitHub Repository:** `https://github.com/shinn1603/cloud-multitenant-saas`
+- **Video Demo (`09:27`, `<= 10 phút`):** https://drive.google.com/file/d/1D3JlJlMPqvmwXw3iC7SW4wsPlZEj15zl/view?usp=drive_link
 - **Môi trường triển khai:** AWS Academy Learner Lab (`us-east-1`, IAM `LabRole`)
 
 ---
@@ -116,9 +117,9 @@ cloud-multitenant-saas/
 │   ├── week1/                   # 4 ảnh minh chứng hạ tầng nền tảng Tuần 1 (PASS=9)
 │   ├── week2/                   # 11 ảnh triển khai & smoke test Tuần 2 (PASS=17)
 │   ├── week3/                   # 10 ảnh CloudFormation, security (PASS=20), CloudWatch & cost report
-│   └── week4/                   # Ảnh E2E drift (PASS=19), Billing/Cost Explorer ($0.64) & cleanup
+│   └── week4/                   # 7 ảnh E2E drift (PASS=19), Billing/Cost Explorer & hậu dọn dẹp (0 tài nguyên)
 ├── infra/
-│   └── template.yaml            # CloudFormation IaC (44 tài nguyên: API GW, Lambdas, DDB, Dashboard, Alarms)
+│   └── template.yaml            # CloudFormation IaC (48 tài nguyên: 44 lõi + 4 CloudWatch Dashboard/Alarms)
 ├── scripts/
 │   ├── week1_setup.sh           # Khởi tạo S3, DynamoDB, Tags
 │   ├── week1_verify.sh          # Kiểm tra tự động cấu hình Tuần 1 (PASS=9)
