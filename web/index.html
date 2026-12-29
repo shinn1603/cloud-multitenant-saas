@@ -3,327 +3,913 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Multi-Tenant SaaS Backend — Live AWS Demo Console</title>
+  <title>Multi-Tenant SaaS Console — Live AWS Demo</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
   <style>
     :root {
-      --bg: #0f172a;
-      --panel: #1e293b;
-      --panel-2: #162033;
-      --border: #334155;
-      --text: #f1f5f9;
-      --muted: #94a3b8;
-      --accent: #38bdf8;
-      --green: #22c55e;
-      --amber: #f59e0b;
-      --red: #ef4444;
+      --canvas: #f8fafc;
+      --canvas-tint: #ecfeff;
+      --surface: #ffffff;
+      --surface-subtle: #f1f5f9;
+      --border: #e2e8f0;
+      --border-strong: #cbd5e1;
+      --text: #0f172a;
+      --text-secondary: #475569;
+      --primary: #0891b2;
+      --primary-hover: #0e7490;
+      --primary-soft: #ecfeff;
+      --primary-border: #a5f3fc;
+      --success: #15803d;
+      --success-bg: #dcfce7;
+      --success-border: #86efac;
+      --warn: #b45309;
+      --warn-bg: #fef3c7;
+      --warn-border: #fcd34d;
+      --danger: #b91c1c;
+      --danger-bg: #fee2e2;
+      --danger-border: #fca5a5;
+      --shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+      --shadow-md: 0 8px 24px -12px rgba(15, 23, 42, 0.12);
+      --radius: 14px;
+      --radius-sm: 9px;
+      --mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
     }
+
     * { box-sizing: border-box; }
+
     body {
       margin: 0;
-      font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
-      background: var(--bg);
+      font-family: "Inter", system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+      background: radial-gradient(circle at top right, var(--canvas-tint) 0%, var(--canvas) 42%, var(--canvas) 100%);
       color: var(--text);
-      line-height: 1.45;
+      line-height: 1.5;
+      min-height: 100vh;
+      -webkit-font-smoothing: antialiased;
     }
-    header {
-      padding: 18px 24px;
-      background: linear-gradient(135deg, #0f172a, #1e293b);
-      border-bottom: 1px solid var(--border);
+
+    .container {
+      max-width: 1260px;
+      margin: 0 auto;
+      padding: 18px 20px 36px;
+    }
+
+    /* Floating light glass topbar */
+    .topbar {
+      position: sticky;
+      top: 14px;
+      z-index: 20;
+      background: rgba(255, 255, 255, 0.88);
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-md);
+      padding: 14px 20px;
       display: flex;
       flex-wrap: wrap;
+      align-items: center;
       justify-content: space-between;
+      gap: 14px;
+      margin-bottom: 20px;
+    }
+
+    .brand {
+      display: flex;
       align-items: center;
       gap: 12px;
     }
-    header h1 { margin: 0; font-size: 1.25rem; }
-    header p { margin: 4px 0 0; color: var(--muted); font-size: 0.88rem; }
-    .badges { display: flex; gap: 8px; flex-wrap: wrap; }
-    .badge {
-      padding: 4px 10px;
+
+    .brand-icon {
+      width: 40px;
+      height: 40px;
+      border-radius: 10px;
+      background: linear-gradient(135deg, #0891b2, #0e7490);
+      color: #ffffff;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+      box-shadow: 0 4px 10px rgba(8, 145, 178, 0.25);
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 1.08rem;
+      font-weight: 700;
+      letter-spacing: -0.01em;
+      color: var(--text);
+    }
+
+    .brand p {
+      margin: 2px 0 0;
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    .topbar-actions {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      gap: 10px;
+    }
+
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 11px;
       border-radius: 999px;
       font-size: 0.78rem;
       font-weight: 600;
-      background: #0b1220;
       border: 1px solid var(--border);
-      color: var(--accent);
+      background: var(--surface-subtle);
+      color: var(--text-secondary);
+      white-space: nowrap;
     }
-    .badge.green { color: #86efac; border-color: #166534; }
-    .badge.amber { color: #fde68a; border-color: #92400e; }
 
+    .pill.info {
+      background: var(--primary-soft);
+      border-color: var(--primary-border);
+      color: #155e75;
+    }
+
+    .pill.success {
+      background: var(--success-bg);
+      border-color: var(--success-border);
+      color: #166534;
+    }
+
+    .pill.warn {
+      background: var(--warn-bg);
+      border-color: var(--warn-border);
+      color: #92400e;
+    }
+
+    .pill.danger {
+      background: var(--danger-bg);
+      border-color: var(--danger-border);
+      color: #991b1b;
+    }
+
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: currentColor;
+    }
+
+    /* Main Grid */
     main {
-      max-width: 1320px;
-      margin: 0 auto;
-      padding: 20px;
       display: grid;
-      grid-template-columns: repeat(12, 1fr);
-      gap: 16px;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 18px;
     }
+
     .card {
-      background: var(--panel);
+      background: var(--surface);
       border: 1px solid var(--border);
-      border-radius: 12px;
-      padding: 16px;
+      border-radius: var(--radius);
+      box-shadow: var(--shadow-sm);
+      padding: 20px;
     }
+
     .span-12 { grid-column: span 12; }
     .span-7 { grid-column: span 7; }
     .span-5 { grid-column: span 5; }
-    @media (max-width: 960px) {
+
+    @media (max-width: 1024px) {
       .span-7, .span-5 { grid-column: span 12; }
     }
 
-    h2 {
-      margin: 0 0 12px;
-      font-size: 1.02rem;
+    .card-header {
       display: flex;
-      justify-content: space-between;
+      flex-wrap: wrap;
       align-items: center;
-      gap: 8px;
-    }
-    .grid-form {
-      display: grid;
-      grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+      justify-content: space-between;
       gap: 10px;
+      margin-bottom: 16px;
+      padding-bottom: 12px;
+      border-bottom: 1px solid var(--surface-subtle);
     }
+
+    .card-title {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      margin: 0;
+      font-size: 0.98rem;
+      font-weight: 700;
+      color: var(--text);
+    }
+
+    .step-num {
+      width: 24px;
+      height: 24px;
+      border-radius: 7px;
+      background: var(--primary-soft);
+      border: 1px solid var(--primary-border);
+      color: var(--primary-hover);
+      font-size: 0.78rem;
+      font-weight: 700;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+
+    .subtle-note {
+      font-size: 0.8rem;
+      color: var(--text-secondary);
+    }
+
+    /* Form Controls */
+    .form-grid {
+      display: grid;
+      grid-template-columns: repeat(12, minmax(0, 1fr));
+      gap: 12px;
+      align-items: end;
+    }
+
+    .col-2 { grid-column: span 2; }
+    .col-3 { grid-column: span 3; }
+    .col-4 { grid-column: span 4; }
+    .col-5 { grid-column: span 5; }
+    .col-6 { grid-column: span 6; }
+    .col-12 { grid-column: span 12; }
+
+    @media (max-width: 768px) {
+      .col-2, .col-3, .col-4, .col-5, .col-6 { grid-column: span 12; }
+    }
+
     label {
       display: block;
-      font-size: 0.8rem;
-      color: var(--muted);
-      margin-bottom: 4px;
+      font-size: 0.78rem;
+      font-weight: 600;
+      color: var(--text-secondary);
+      margin-bottom: 5px;
     }
+
     input, select {
       width: 100%;
-      padding: 8px 10px;
-      border-radius: 8px;
-      border: 1px solid var(--border);
-      background: #0b1220;
+      height: 40px;
+      padding: 0 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border-strong);
+      background: #ffffff;
       color: var(--text);
-      font-size: 0.9rem;
+      font-family: inherit;
+      font-size: 0.88rem;
+      transition: border-color 180ms ease, box-shadow 180ms ease;
     }
-    input:focus, select:focus { outline: 2px solid var(--accent); border-color: transparent; }
 
-    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+    input::placeholder { color: #94a3b8; }
+
+    input:focus-visible, select:focus-visible {
+      outline: none;
+      border-color: var(--primary);
+      box-shadow: 0 0 0 3px rgba(8, 145, 178, 0.16);
+    }
+
+    /* Buttons */
+    .btn-group {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      align-items: center;
+    }
+
     button {
-      border: none;
-      border-radius: 8px;
-      padding: 8px 14px;
-      font-size: 0.86rem;
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      gap: 7px;
+      height: 40px;
+      padding: 0 15px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      font-family: inherit;
+      font-size: 0.85rem;
       font-weight: 600;
       cursor: pointer;
-      color: #0b1220;
-      background: var(--accent);
-      transition: opacity 0.15s;
+      transition: background-color 180ms ease, border-color 180ms ease, color 180ms ease, box-shadow 180ms ease;
+      white-space: nowrap;
     }
-    button:hover { opacity: 0.9; }
-    button:disabled { opacity: 0.45; cursor: not-allowed; }
-    button.secondary { background: #334155; color: var(--text); }
-    button.success { background: var(--green); color: #052e16; }
-    button.warn { background: var(--amber); color: #451a03; }
-    button.danger { background: var(--red); color: #fff; }
 
-    .jwt-box, .log-box {
+    button:focus-visible {
+      outline: 2px solid var(--primary);
+      outline-offset: 2px;
+    }
+
+    button:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .btn-primary {
+      background: var(--primary);
+      color: #ffffff;
+      box-shadow: 0 1px 2px rgba(8, 145, 178, 0.25);
+    }
+    .btn-primary:hover { background: var(--primary-hover); }
+
+    .btn-success {
+      background: #16a34a;
+      color: #ffffff;
+    }
+    .btn-success:hover { background: #15803d; }
+
+    .btn-outline {
+      background: #ffffff;
+      color: var(--text);
+      border-color: var(--border-strong);
+    }
+    .btn-outline:hover {
+      background: var(--surface-subtle);
+      border-color: #94a3b8;
+    }
+
+    .btn-sm {
+      height: 32px;
+      padding: 0 10px;
+      font-size: 0.78rem;
+      border-radius: 7px;
+    }
+
+    .btn-danger-ghost {
+      background: #ffffff;
+      color: var(--danger);
+      border-color: var(--danger-border);
+    }
+    .btn-danger-ghost:hover {
+      background: var(--danger-bg);
+    }
+
+    /* Collapsible advanced config */
+    details.advanced {
       margin-top: 12px;
-      background: #0b1220;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 10px 12px;
-      font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+      border-radius: var(--radius-sm);
+      background: var(--canvas);
+      padding: 8px 12px;
+    }
+
+    details.advanced summary {
+      cursor: pointer;
       font-size: 0.8rem;
-      overflow-x: auto;
+      font-weight: 600;
+      color: var(--text-secondary);
+      list-style: none;
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      user-select: none;
+    }
+
+    details.advanced summary::-webkit-details-marker { display: none; }
+    details.advanced[open] summary { margin-bottom: 10px; color: var(--text); }
+
+    /* JWT Viewer */
+    .jwt-panel {
+      margin-top: 14px;
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 12px 14px;
+    }
+
+    .jwt-header-row {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: center;
+      justify-content: space-between;
+      gap: 8px;
+      margin-bottom: 8px;
+    }
+
+    .jwt-label {
+      font-size: 0.76rem;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.04em;
+      color: var(--text-secondary);
+    }
+
+    .jwt-chips {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 6px;
+    }
+
+    .code-block {
+      margin: 0;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text);
       white-space: pre-wrap;
       word-break: break-word;
+      max-height: 150px;
+      overflow-y: auto;
     }
-    .log-box { max-height: 290px; overflow-y: auto; }
-    .log-entry {
-      padding: 6px 0;
-      border-bottom: 1px dashed #1e293b;
+
+    /* Table */
+    .table-wrap {
+      margin-top: 14px;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      overflow-x: auto;
     }
-    .log-entry:last-child { border-bottom: none; }
 
     table {
       width: 100%;
       border-collapse: collapse;
-      margin-top: 10px;
-      font-size: 0.86rem;
+      font-size: 0.85rem;
     }
+
+    thead {
+      background: var(--canvas);
+    }
+
     th, td {
-      padding: 8px;
-      border-bottom: 1px solid var(--border);
+      padding: 10px 12px;
       text-align: left;
+      border-bottom: 1px solid var(--border);
       vertical-align: middle;
     }
-    th { color: var(--muted); font-weight: 600; }
-    .status-pill {
-      display: inline-block;
-      padding: 2px 8px;
-      border-radius: 999px;
+
+    tbody tr:last-child td { border-bottom: none; }
+    tbody tr:hover { background: #f8fafc; }
+
+    th {
       font-size: 0.75rem;
       font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
     }
-    .s-2xx { background: #14532d; color: #86efac; }
-    .s-4xx { background: #7f1d1d; color: #fecaca; }
-    .s-429 { background: #78350f; color: #fde68a; }
-    .muted { color: var(--muted); font-size: 0.82rem; }
-    .stats-row {
+
+    .mono-tag {
+      display: inline-block;
+      font-family: var(--mono);
+      font-size: 0.76rem;
+      font-weight: 500;
+      padding: 2px 7px;
+      border-radius: 6px;
+      background: var(--primary-soft);
+      color: #155e75;
+      border: 1px solid var(--primary-border);
+    }
+
+    .mono-id {
+      font-family: var(--mono);
+      font-size: 0.78rem;
+      color: var(--text-secondary);
+    }
+
+    /* Security test action list (clean, non-cluttered) */
+    .test-list {
       display: flex;
-      gap: 10px;
-      flex-wrap: wrap;
-      margin-top: 10px;
+      flex-direction: column;
+      gap: 8px;
+      margin-top: 12px;
     }
-    .stat-chip {
-      background: var(--panel-2);
+
+    .test-item {
+      width: 100%;
+      height: auto;
+      padding: 10px 13px;
+      justify-content: space-between;
+      background: #ffffff;
       border: 1px solid var(--border);
-      border-radius: 8px;
-      padding: 8px 12px;
-      min-width: 120px;
+      border-radius: var(--radius-sm);
+      color: var(--text);
+      text-align: left;
     }
-    .stat-chip .k { font-size: 0.74rem; color: var(--muted); }
-    .stat-chip .v { font-size: 1.05rem; font-weight: 700; margin-top: 2px; }
+
+    .test-item:hover {
+      background: var(--canvas);
+      border-color: var(--border-strong);
+      box-shadow: var(--shadow-sm);
+    }
+
+    .test-item.danger-row:hover {
+      background: #fff5f5;
+      border-color: var(--danger-border);
+    }
+
+    .test-item.warn-row {
+      background: #fffbeb;
+      border-color: var(--warn-border);
+    }
+    .test-item.warn-row:hover {
+      background: #fef3c7;
+    }
+
+    .test-item-left {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+
+    .test-item-title {
+      font-size: 0.85rem;
+      font-weight: 600;
+      color: var(--text);
+      display: block;
+    }
+
+    .test-item-desc {
+      font-size: 0.75rem;
+      font-weight: 400;
+      color: var(--text-secondary);
+      display: block;
+      white-space: normal;
+    }
+
+    /* KPI / Stat Strip */
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 10px;
+      margin-top: 14px;
+    }
+
+    .kpi-box {
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 12px;
+    }
+
+    .kpi-box .k {
+      font-size: 0.72rem;
+      font-weight: 600;
+      text-transform: uppercase;
+      letter-spacing: 0.03em;
+      color: var(--text-secondary);
+    }
+
+    .kpi-box .v {
+      font-size: 1.15rem;
+      font-weight: 700;
+      margin-top: 2px;
+      color: var(--text);
+      font-variant-numeric: tabular-nums;
+    }
+
+    .kpi-box.ok .v { color: var(--success); }
+    .kpi-box.warn .v { color: var(--warn); }
+
+    /* Live HTTP Log */
+    .log-box {
+      background: var(--canvas);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 12px;
+      max-height: 260px;
+      overflow-y: auto;
+      font-family: var(--mono);
+      font-size: 0.78rem;
+    }
+
+    .log-empty {
+      padding: 14px 4px;
+      color: var(--text-secondary);
+      font-family: "Inter", system-ui, sans-serif;
+      font-size: 0.84rem;
+    }
+
+    .log-entry {
+      display: flex;
+      flex-wrap: wrap;
+      align-items: baseline;
+      gap: 8px;
+      padding: 7px 0;
+      border-bottom: 1px solid var(--border);
+    }
+
+    .log-entry:last-child { border-bottom: none; }
+
+    .log-time { color: var(--text-secondary); font-size: 0.74rem; }
+    .log-method { font-weight: 700; color: #0e7490; }
+    .log-ms { color: var(--text-secondary); font-size: 0.74rem; }
+    .log-detail { color: var(--text); word-break: break-word; flex: 1 1 280px; }
+
+    .status-pill {
+      display: inline-block;
+      padding: 1px 8px;
+      border-radius: 999px;
+      font-size: 0.73rem;
+      font-weight: 700;
+    }
+    .s-2xx { background: var(--success-bg); color: #166534; }
+    .s-4xx { background: var(--danger-bg); color: #991b1b; }
+    .s-429 { background: var(--warn-bg); color: #92400e; }
+
+    @media (prefers-reduced-motion: reduce) {
+      *, *::before, *::after { transition: none !important; animation: none !important; }
+    }
   </style>
 </head>
 <body>
-  <header>
-    <div>
-      <h1>Serverless Multi-Tenant SaaS Backend — Live AWS Demo</h1>
-      <p>Pool DynamoDB (PK = TENANT#&lt;id&gt;) • Self-Issued HS256 JWT (No Cognito) • API Gateway Usage Plans &amp; CloudWatch</p>
-    </div>
-    <div class="badges">
-      <span class="badge">AWS Learner Lab • us-east-1</span>
-      <span class="badge green" id="activeTenantBadge">Chưa đăng nhập</span>
-    </div>
-  </header>
-
-  <main>
-    <!-- 1. Connection & Auth -->
-    <section class="card span-12">
-      <h2>
-        <span>1. Kết nối API Gateway &amp; Đăng nhập cấp HS256 JWT</span>
-        <span class="muted">Không lưu mật khẩu / API key xuống đĩa</span>
-      </h2>
-      <div class="grid-form">
-        <div style="grid-column: span 2;">
-          <label for="apiUrl">API Gateway Invoke URL (stage prod)</label>
-          <input id="apiUrl" type="url" value="https://cprvkgjzg4.execute-api.us-east-1.amazonaws.com/prod" placeholder="https://<api-id>.execute-api.us-east-1.amazonaws.com/prod" />
+  <div class="container">
+    <!-- Floating Top Navigation Bar -->
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-icon" aria-hidden="true">
+          <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+            <path d="m9 12 2 2 4-4"/>
+          </svg>
         </div>
         <div>
-          <label for="tenantPreset">Chọn Tenant mẫu</label>
-          <select id="tenantPreset">
-            <option value="acme">acme — alice (FREE • 2 req/s, max 5 items)</option>
-            <option value="beta">beta — bob (PRO • 50 req/s, max 100 items)</option>
-            <option value="globex">globex — charlie (SUSPENDED • bị chặn 403)</option>
-          </select>
-        </div>
-        <div>
-          <label for="tenantId">tenant_id</label>
-          <input id="tenantId" type="text" value="acme" />
-        </div>
-        <div>
-          <label for="username">username</label>
-          <input id="username" type="text" value="alice" />
-        </div>
-        <div>
-          <label for="password">password</label>
-          <input id="password" type="password" placeholder="Nhập mật khẩu demo" />
-        </div>
-        <div>
-          <label for="apiKey">x-api-key (của tenant hiện tại)</label>
-          <input id="apiKey" type="password" placeholder="Dán API Key value" />
+          <h1>Multi-Tenant SaaS Backend — Live AWS Demo</h1>
+          <p>Pool DynamoDB (PK = TENANT#&lt;id&gt;) • Self-Issued HS256 JWT (No Cognito) • API Gateway Usage Plans</p>
         </div>
       </div>
 
-      <div class="btn-row">
-        <button class="secondary" id="btnHealth">Check GET /health</button>
-        <button class="success" id="btnLogin">POST /auth/login (Cấp HS256 JWT)</button>
-        <button class="secondary" id="btnUsage">GET /tenant/usage</button>
-        <button class="secondary" id="btnLogout">Đăng xuất (Xóa JWT trong RAM)</button>
+      <div class="topbar-actions">
+        <span class="pill info">AWS Learner Lab • us-east-1</span>
+        <span class="pill" id="activeTenantBadge"><span class="dot"></span><span>Chưa đăng nhập</span></span>
+        <button class="btn-outline btn-sm" id="btnHealth" type="button">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/>
+          </svg>
+          Check GET /health
+        </button>
+        <button class="btn-outline btn-sm" id="btnLogout" type="button">Đăng xuất</button>
       </div>
+    </header>
 
-      <div class="jwt-box" id="jwtDisplay">Decoded JWT Claims: (chưa đăng nhập)</div>
-    </section>
-
-    <!-- 2. Isolated Items CRUD -->
-    <section class="card span-7">
-      <h2>
-        <span>2. Quản lý Items cô lập theo Tenant (PK = TENANT#&lt;id&gt;)</span>
-        <span class="badge" id="quotaBadge">Quota: - / -</span>
-      </h2>
-      <div class="grid-form">
-        <div>
-          <label for="itemTitle">Tiêu đề Item</label>
-          <input id="itemTitle" type="text" placeholder="VD: Don hang #101" />
+    <main>
+      <!-- 1. Connection & Authentication -->
+      <section class="card span-12" aria-labelledby="sec-auth-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sec-auth-title">
+            <span class="step-num">1</span>
+            Kết nối API Gateway &amp; Đăng nhập cấp HS256 JWT
+          </h2>
+          <span class="subtle-note">Token chỉ giữ tạm trong RAM trình duyệt — không lưu mật khẩu hay API key xuống đĩa</span>
         </div>
-        <div>
-          <label for="itemContent">Nội dung</label>
-          <input id="itemContent" type="text" placeholder="Du lieu rieng cua tenant" />
+
+        <div class="form-grid">
+          <div class="col-4">
+            <label for="tenantPreset">Chọn Tenant mẫu</label>
+            <select id="tenantPreset">
+              <option value="acme">acme — alice (FREE • 2 req/s, tối đa 5 items)</option>
+              <option value="beta">beta — bob (PRO • 50 req/s, tối đa 100 items)</option>
+              <option value="globex">globex — charlie (SUSPENDED • bị chặn 403)</option>
+            </select>
+          </div>
+          <div class="col-3">
+            <label for="password">Mật khẩu demo</label>
+            <input id="password" type="password" placeholder="Nhập mật khẩu demo" autocomplete="off" />
+          </div>
+          <div class="col-3">
+            <label for="apiKey">x-api-key (của tenant hiện tại)</label>
+            <input id="apiKey" type="password" placeholder="Dán API Key value" autocomplete="off" />
+          </div>
+          <div class="col-2">
+            <button class="btn-primary" id="btnLogin" type="button" style="width: 100%;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/>
+                <polyline points="10 17 15 12 10 7"/>
+                <line x1="15" y1="12" x2="3" y2="12"/>
+              </svg>
+              POST /auth/login
+            </button>
+          </div>
         </div>
-      </div>
-      <div class="btn-row">
-        <button class="success" id="btnCreateItem">POST /items (Tạo mới)</button>
-        <button class="secondary" id="btnRefreshItems">GET /items (Tải danh sách)</button>
-      </div>
 
-      <table>
-        <thead>
-          <tr>
-            <th>item_id</th>
-            <th>PK (Partition Key)</th>
-            <th>Tiêu đề</th>
-            <th>Trạng thái</th>
-            <th>Thao tác</th>
-          </tr>
-        </thead>
-        <tbody id="itemsTableBody">
-          <tr><td colspan="5" class="muted">Đăng nhập và bấm "Tải danh sách" để xem dữ liệu riêng của tenant.</td></tr>
-        </tbody>
-      </table>
-    </section>
+        <details class="advanced">
+          <summary>
+            <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <circle cx="12" cy="12" r="3"/>
+              <path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.85 1 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/>
+            </svg>
+            Cấu hình nâng cao (API Invoke URL, tenant_id, username)
+          </summary>
+          <div class="form-grid">
+            <div class="col-6">
+              <label for="apiUrl">API Gateway Invoke URL (stage prod)</label>
+              <input id="apiUrl" type="url" value="https://cprvkgjzg4.execute-api.us-east-1.amazonaws.com/prod" placeholder="https://<api-id>.execute-api.us-east-1.amazonaws.com/prod" />
+            </div>
+            <div class="col-3">
+              <label for="tenantId">tenant_id</label>
+              <input id="tenantId" type="text" value="acme" />
+            </div>
+            <div class="col-3">
+              <label for="username">username</label>
+              <input id="username" type="text" value="alice" />
+            </div>
+          </div>
+        </details>
 
-    <!-- 3. Security Attacks & Rate Limiting -->
-    <section class="card span-5">
-      <h2>
-        <span>3. Demo Chặn Truy Cập Chéo &amp; Throttling 429</span>
-        <span class="badge amber">Max 5 parallel</span>
-      </h2>
-      <div class="grid-form">
-        <div>
-          <label for="targetItemId">item_id của tenant khác (để test đọc chéo 404)</label>
-          <input id="targetItemId" type="text" placeholder="Tự ghi nhớ khi bạn tạo item ở tenant khác" />
+        <div class="jwt-panel">
+          <div class="jwt-header-row">
+            <span class="jwt-label">Decoded HS256 JWT Claims (No Cognito)</span>
+            <div class="jwt-chips" id="jwtChips">
+              <span class="pill">Chưa có token</span>
+            </div>
+          </div>
+          <pre class="code-block" id="jwtDisplay">Bấm "POST /auth/login" để nhận và giải mã HS256 JWT từ Auth Lambda.</pre>
         </div>
-        <div>
-          <label for="otherApiKey">x-api-key của tenant khác (để test mismatch 403)</label>
-          <input id="otherApiKey" type="password" placeholder="Tùy chọn: dán API key của tenant kia" />
+      </section>
+
+      <!-- 2. Tenant-Isolated Items CRUD -->
+      <section class="card span-7" aria-labelledby="sec-items-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sec-items-title">
+            <span class="step-num">2</span>
+            Dữ liệu cô lập theo Tenant (PK = TENANT#&lt;id&gt;)
+          </h2>
+          <div class="btn-group">
+            <span class="pill info" id="quotaBadge">Quota: - / -</span>
+            <button class="btn-outline btn-sm" id="btnRefreshItems" type="button">GET /items</button>
+            <button class="btn-outline btn-sm" id="btnUsage" type="button">GET /tenant/usage</button>
+          </div>
         </div>
-      </div>
 
-      <div class="btn-row">
-        <button class="danger" id="btnAlgNone">Test JWT alg:none (401)</button>
-        <button class="danger" id="btnCrossRead">Test đọc chéo Item (404)</button>
-        <button class="danger" id="btnSpoofTenant">Test Spoof tenantId (403)</button>
-        <button class="danger" id="btnKeyMismatch">Test trộn API Key (403)</button>
-        <button class="warn" id="btnBurst">Test Burst Throttling (15 reqs)</button>
-      </div>
+        <div class="form-grid">
+          <div class="col-5">
+            <label for="itemTitle">Tiêu đề Item</label>
+            <input id="itemTitle" type="text" placeholder="VD: Don hang Acme #1" />
+          </div>
+          <div class="col-4">
+            <label for="itemContent">Nội dung</label>
+            <input id="itemContent" type="text" placeholder="Du lieu rieng cua tenant" />
+          </div>
+          <div class="col-3">
+            <button class="btn-success" id="btnCreateItem" type="button" style="width: 100%;">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <line x1="12" y1="5" x2="12" y2="19"/>
+                <line x1="5" y1="12" x2="19" y2="12"/>
+              </svg>
+              POST /items
+            </button>
+          </div>
+        </div>
 
-      <div class="stats-row" id="securityResultRow">
-        <div class="stat-chip"><div class="k">Last Attack Test</div><div class="v" id="lastAttackCode">-</div></div>
-        <div class="stat-chip"><div class="k">Burst 200 OK</div><div class="v" id="burst200">0</div></div>
-        <div class="stat-chip"><div class="k">Burst 429 Throttled</div><div class="v" id="burst429">0</div></div>
-      </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th>item_id</th>
+                <th>Partition Key</th>
+                <th>Tiêu đề</th>
+                <th>Trạng thái</th>
+                <th>Thao tác</th>
+              </tr>
+            </thead>
+            <tbody id="itemsTableBody">
+              <tr>
+                <td colspan="5" class="subtle-note">Đăng nhập để tải danh sách item thuộc phân vùng riêng của tenant.</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
 
-      <div class="stats-row" id="usageSummaryRow">
-        <div class="stat-chip"><div class="k">Usage Requests</div><div class="v" id="usageReqs">-</div></div>
-        <div class="stat-chip"><div class="k">DynamoDB RCU</div><div class="v" id="usageRcu">-</div></div>
-        <div class="stat-chip"><div class="k">DynamoDB WCU</div><div class="v" id="usageWcu">-</div></div>
-      </div>
-    </section>
+        <div class="kpi-grid" id="usageSummaryRow">
+          <div class="kpi-box">
+            <div class="k">Usage Requests</div>
+            <div class="v" id="usageReqs">-</div>
+          </div>
+          <div class="kpi-box">
+            <div class="k">DynamoDB RCU</div>
+            <div class="v" id="usageRcu">-</div>
+          </div>
+          <div class="kpi-box">
+            <div class="k">DynamoDB WCU</div>
+            <div class="v" id="usageWcu">-</div>
+          </div>
+        </div>
+      </section>
 
-    <!-- 4. Live HTTP Request / Response Log -->
-    <section class="card span-12">
-      <h2>
-        <span>4. Nhật ký HTTP Request / Response trực tiếp</span>
-        <button class="secondary" id="btnClearLog" style="padding: 4px 10px; font-size: 0.78rem;">Xóa log</button>
-      </h2>
-      <div class="log-box" id="logBox"></div>
-    </section>
-  </main>
+      <!-- 3. Security Isolation & Rate Limiting -->
+      <section class="card span-5" aria-labelledby="sec-security-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sec-security-title">
+            <span class="step-num">3</span>
+            Kiểm thử Bảo mật &amp; Throttling
+          </h2>
+          <span class="pill warn">Max 5 parallel</span>
+        </div>
+
+        <div class="form-grid">
+          <div class="col-6">
+            <label for="otherApiKey">x-api-key của tenant khác</label>
+            <input id="otherApiKey" type="password" placeholder="Dán key tenant kia (test 403)" autocomplete="off" />
+          </div>
+          <div class="col-6">
+            <label for="targetItemId">item_id của tenant khác</label>
+            <input id="targetItemId" type="text" placeholder="Tự điền khi chuyển tenant (404)" />
+          </div>
+        </div>
+
+        <div class="test-list">
+          <button class="test-item danger-row" id="btnAlgNone" type="button">
+            <span class="test-item-left">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+              </svg>
+              <span>
+                <span class="test-item-title">Test JWT alg:none (401)</span>
+                <span class="test-item-desc">Gửi token giả mạo không chữ ký -> Authorizer từ chối</span>
+              </span>
+            </span>
+            <span class="pill danger">401</span>
+          </button>
+
+          <button class="test-item danger-row" id="btnSpoofTenant" type="button">
+            <span class="test-item-left">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"/>
+                <line x1="9" y1="9" x2="15" y2="15"/>
+                <line x1="15" y1="9" x2="9" y2="15"/>
+              </svg>
+              <span>
+                <span class="test-item-title">Test Spoof tenantId (403)</span>
+                <span class="test-item-desc">Gắn tenantId đối thủ vào body -> chặn ghi chéo</span>
+              </span>
+            </span>
+            <span class="pill danger">403</span>
+          </button>
+
+          <button class="test-item danger-row" id="btnKeyMismatch" type="button">
+            <span class="test-item-left">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <path d="m21 2-2 2m-7.61 7.61a5.5 5.5 0 1 1-7.778 7.778 5.5 5.5 0 0 1 7.777-7.777zm0 0L15.5 7.5m0 0 3 3L22 7l-3-3m-3.5 3.5L19 4"/>
+              </svg>
+              <span>
+                <span class="test-item-title">Test trộn API Key (403)</span>
+                <span class="test-item-desc">Dùng JWT tenant này + x-api-key của tenant khác</span>
+              </span>
+            </span>
+            <span class="pill danger">403</span>
+          </button>
+
+          <button class="test-item danger-row" id="btnCrossRead" type="button">
+            <span class="test-item-left">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#b91c1c" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <circle cx="11" cy="11" r="8"/>
+                <line x1="21" y1="21" x2="16.65" y2="16.65"/>
+              </svg>
+              <span>
+                <span class="test-item-title">Test đọc chéo Item (404)</span>
+                <span class="test-item-desc">Truy vấn item_id của tenant khác -> sai Partition Key</span>
+              </span>
+            </span>
+            <span class="pill danger">404</span>
+          </button>
+
+          <button class="test-item warn-row" id="btnBurst" type="button">
+            <span class="test-item-left">
+              <svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="#b45309" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+              </svg>
+              <span>
+                <span class="test-item-title">Test Burst Throttling (25 reqs)</span>
+                <span class="test-item-desc">Bắn liên tục 25 request (pool 5 luồng) để ép vượt ngưỡng 2 req/s gói FREE</span>
+              </span>
+            </span>
+            <span class="pill warn">429</span>
+          </button>
+        </div>
+
+        <div class="kpi-grid" id="securityResultRow">
+          <div class="kpi-box">
+            <div class="k">Last Test</div>
+            <div class="v" id="lastAttackCode">-</div>
+          </div>
+          <div class="kpi-box ok">
+            <div class="k">Burst 200 OK</div>
+            <div class="v" id="burst200">0</div>
+          </div>
+          <div class="kpi-box warn">
+            <div class="k">Burst 429 Throttled</div>
+            <div class="v" id="burst429">0</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- 4. Live HTTP Request / Response Trace -->
+      <section class="card span-12" aria-labelledby="sec-log-title">
+        <div class="card-header">
+          <h2 class="card-title" id="sec-log-title">
+            <span class="step-num">4</span>
+            Nhật ký HTTP Request / Response trực tiếp
+          </h2>
+          <button class="btn-outline btn-sm" id="btnClearLog" type="button">Xóa log</button>
+        </div>
+        <div class="log-box" id="logBox">
+          <div class="log-empty">Chưa có request nào. Hãy bấm "Check GET /health" hoặc đăng nhập để xem phản hồi thực tế từ API Gateway.</div>
+        </div>
+      </section>
+    </main>
+  </div>
 
   <script>
     const MAX_BURST_CONCURRENCY = 5; // Keep strictly below Learner Lab 10 Lambda concurrency limit
@@ -354,22 +940,57 @@
       }
     }
 
+    function setActiveBadge(text, variant) {
+      const badge = $("activeTenantBadge");
+      badge.textContent = "";
+      badge.className = variant ? `pill ${variant}` : "pill";
+      const dot = document.createElement("span");
+      dot.className = "dot";
+      const label = document.createElement("span");
+      label.textContent = text;
+      badge.appendChild(dot);
+      badge.appendChild(label);
+    }
+
     function appendLog(method, path, status, ms, detail) {
       const box = $("logBox");
+      const empty = box.querySelector(".log-empty");
+      if (empty) empty.remove();
+
       const row = document.createElement("div");
       row.className = "log-entry";
 
       const ts = new Date().toLocaleTimeString("vi-VN", { hour12: false });
+
+      const timeEl = document.createElement("span");
+      timeEl.className = "log-time";
+      timeEl.textContent = `[${ts}]`;
+
+      const methodEl = document.createElement("span");
+      methodEl.className = "log-method";
+      methodEl.textContent = method;
+
+      const pathEl = document.createElement("span");
+      pathEl.textContent = path;
+
       const pill = document.createElement("span");
       pill.className = "status-pill " + (status >= 200 && status < 300 ? "s-2xx" : status === 429 ? "s-429" : "s-4xx");
       pill.textContent = String(status);
 
-      const prefix = document.createTextNode(`[${ts}] ${method} ${path} -> `);
-      const suffix = document.createTextNode(` (${ms} ms) ${typeof detail === "string" ? detail : JSON.stringify(detail)}`);
+      const msEl = document.createElement("span");
+      msEl.className = "log-ms";
+      msEl.textContent = `${ms} ms`;
 
-      row.appendChild(prefix);
+      const detailEl = document.createElement("span");
+      detailEl.className = "log-detail";
+      detailEl.textContent = typeof detail === "string" ? detail : JSON.stringify(detail);
+
+      row.appendChild(timeEl);
+      row.appendChild(methodEl);
+      row.appendChild(pathEl);
       row.appendChild(pill);
-      row.appendChild(suffix);
+      row.appendChild(msEl);
+      row.appendChild(detailEl);
       box.prepend(row);
     }
 
@@ -403,17 +1024,35 @@
     }
 
     function updateAuthUI() {
-      const badge = $("activeTenantBadge");
+      const chips = $("jwtChips");
+      chips.textContent = "";
+
       if (!state.token) {
-        badge.textContent = "Chưa đăng nhập";
-        badge.className = "badge";
-        $("jwtDisplay").textContent = "Decoded JWT Claims: (chưa đăng nhập)";
+        setActiveBadge("Chưa đăng nhập", "");
+        const span = document.createElement("span");
+        span.className = "pill";
+        span.textContent = "Chưa có token";
+        chips.appendChild(span);
+        $("jwtDisplay").textContent = 'Bấm "POST /auth/login" để nhận và giải mã HS256 JWT từ Auth Lambda.';
         return;
       }
-      badge.textContent = `Tenant: ${state.tenantId} (${state.plan})`;
-      badge.className = "badge green";
+
+      setActiveBadge(`${state.tenantId} • ${state.plan}`, "success");
       const decoded = decodeJwtParts(state.token);
-      $("jwtDisplay").textContent = "Decoded HS256 JWT (không chứa secret, không dùng Cognito):\n" + JSON.stringify(decoded, null, 2);
+      if (decoded && decoded.header && decoded.payload) {
+        const summary = [
+          [`alg: ${decoded.header.alg}`, "info"],
+          [`tenant_id: ${decoded.payload.tenant_id}`, "success"],
+          [`plan: ${decoded.payload.plan}`, decoded.payload.plan === "PRO" ? "info" : "warn"]
+        ];
+        for (const [text, cls] of summary) {
+          const chip = document.createElement("span");
+          chip.className = `pill ${cls}`;
+          chip.textContent = text;
+          chips.appendChild(chip);
+        }
+      }
+      $("jwtDisplay").textContent = JSON.stringify(decoded, null, 2);
     }
 
     function renderItems(items) {
@@ -423,8 +1062,8 @@
         const tr = document.createElement("tr");
         const td = document.createElement("td");
         td.colSpan = 5;
-        td.className = "muted";
-        td.textContent = "Tenant này chưa có item nào.";
+        td.className = "subtle-note";
+        td.textContent = "Tenant này hiện chưa có item nào. Tạo mới ở khung trên để thấy bản ghi gắn PK riêng.";
         tr.appendChild(td);
         tbody.appendChild(tr);
         return;
@@ -432,16 +1071,42 @@
 
       for (const item of items) {
         const tr = document.createElement("tr");
-        for (const val of [item.item_id, item.PK, item.title, item.status]) {
-          const td = document.createElement("td");
-          td.textContent = String(val ?? "");
-          tr.appendChild(td);
-        }
+
+        const tdId = document.createElement("td");
+        const idSpan = document.createElement("span");
+        idSpan.className = "mono-id";
+        idSpan.textContent = String(item.item_id ?? "");
+        tdId.appendChild(idSpan);
+        tr.appendChild(tdId);
+
+        const tdPk = document.createElement("td");
+        const pkSpan = document.createElement("span");
+        pkSpan.className = "mono-tag";
+        pkSpan.textContent = String(item.PK ?? "");
+        tdPk.appendChild(pkSpan);
+        tr.appendChild(tdPk);
+
+        const tdTitle = document.createElement("td");
+        tdTitle.style.fontWeight = "600";
+        tdTitle.textContent = String(item.title ?? "");
+        tr.appendChild(tdTitle);
+
+        const tdStatus = document.createElement("td");
+        const stPill = document.createElement("span");
+        const isDone = String(item.status) === "DONE";
+        stPill.className = `pill ${isDone ? "success" : "info"}`;
+        stPill.textContent = String(item.status ?? "");
+        tdStatus.appendChild(stPill);
+        tr.appendChild(tdStatus);
+
         const tdAct = document.createElement("td");
+        const wrap = document.createElement("div");
+        wrap.className = "btn-group";
+        wrap.style.gap = "6px";
+
         const btnDone = document.createElement("button");
-        btnDone.className = "secondary";
-        btnDone.style.padding = "4px 8px";
-        btnDone.style.marginRight = "6px";
+        btnDone.type = "button";
+        btnDone.className = "btn-outline btn-sm";
         btnDone.textContent = "DONE";
         btnDone.onclick = async () => {
           await apiFetch("PUT", `/items/${encodeURIComponent(item.item_id)}`, { body: { status: "DONE" } });
@@ -449,16 +1114,18 @@
         };
 
         const btnDel = document.createElement("button");
-        btnDel.className = "danger";
-        btnDel.style.padding = "4px 8px";
+        btnDel.type = "button";
+        btnDel.className = "btn-danger-ghost btn-sm";
         btnDel.textContent = "Xóa";
         btnDel.onclick = async () => {
           await apiFetch("DELETE", `/items/${encodeURIComponent(item.item_id)}`);
           await loadItems();
+          await loadUsage();
         };
 
-        tdAct.appendChild(btnDone);
-        tdAct.appendChild(btnDel);
+        wrap.appendChild(btnDone);
+        wrap.appendChild(btnDel);
+        tdAct.appendChild(wrap);
         tr.appendChild(tdAct);
         tbody.appendChild(tr);
       }
@@ -529,6 +1196,9 @@
       updateAuthUI();
       renderItems([]);
       $("quotaBadge").textContent = "Quota: - / -";
+      $("usageReqs").textContent = "-";
+      $("usageRcu").textContent = "-";
+      $("usageWcu").textContent = "-";
     };
 
     $("btnCreateItem").onclick = async () => {
@@ -587,27 +1257,47 @@
     };
 
     $("btnBurst").onclick = async () => {
-      const total = 15;
+      const btn = $("btnBurst");
+      const total = 25;
       let ok200 = 0;
       let throttled429 = 0;
+      let nextIdx = 0;
+      btn.disabled = true;
       $("burst200").textContent = "0";
       $("burst429").textContent = "0";
+      $("lastAttackCode").textContent = "Đang bắn...";
 
-      for (let i = 0; i < total; i += MAX_BURST_CONCURRENCY) {
-        const batchSize = Math.min(MAX_BURST_CONCURRENCY, total - i);
-        const batch = Array.from({ length: batchSize }, () => apiFetch("GET", "/items"));
-        const results = await Promise.all(batch);
-        for (const r of results) {
+      // Rolling concurrency pool (strictly <= MAX_BURST_CONCURRENCY in-flight requests)
+      // avoids waiting for the slowest request per batch so latency from VN -> us-east-1
+      // does not let the 2 req/s token bucket refill between batches.
+      async function worker() {
+        while (nextIdx < total) {
+          nextIdx++;
+          const r = await apiFetch("GET", "/items");
           if (r.status === 200) ok200++;
           if (r.status === 429) throttled429++;
+          $("burst200").textContent = String(ok200);
+          $("burst429").textContent = String(throttled429);
         }
-        $("burst200").textContent = String(ok200);
-        $("burst429").textContent = String(throttled429);
       }
-      $("lastAttackCode").textContent = `200:${ok200} / 429:${throttled429}`;
+
+      try {
+        const workers = Array.from({ length: MAX_BURST_CONCURRENCY }, () => worker());
+        await Promise.all(workers);
+        $("lastAttackCode").textContent = `200:${ok200} / 429:${throttled429}`;
+      } finally {
+        btn.disabled = false;
+      }
     };
 
-    $("btnClearLog").onclick = () => { $("logBox").textContent = ""; };
+    $("btnClearLog").onclick = () => {
+      const box = $("logBox");
+      box.textContent = "";
+      const empty = document.createElement("div");
+      empty.className = "log-empty";
+      empty.textContent = "Đã xóa log. Bấm bất kỳ nút API nào để ghi nhận request mới.";
+      box.appendChild(empty);
+    };
   </script>
 </body>
 </html>
